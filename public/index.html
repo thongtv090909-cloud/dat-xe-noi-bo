@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Hệ thống đặt xe và thiết bị nội bộ dùng chung trực tuyến, kiểm tra trùng lịch tự động, duyệt chuyến và xuất nhật ký CSV theo thời gian thực.">
+  <title>Đặt xe &amp; Thiết bị nội bộ</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f2f52'/%3E%3Cpath d='M8 21H6v-5l2-5h11l2 5h4v5h-2' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='10.5' cy='21' r='2.5' fill='%230d9488' stroke='%23fff' stroke-width='1.5'/%3E%3Ccircle cx='21' cy='21' r='2.5' fill='%230d9488' stroke='%23fff' stroke-width='1.5'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 17H3v-5l2-5h10l2 5h4v5h-2"/>
+            <circle cx="7.5" cy="17.5" r="2.5"/>
+            <circle cx="17.5" cy="17.5" r="2.5"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1 id="coTitle">Đặt xe &amp; Thiết bị nội bộ</h1>
+          <div class="brand-meta">
+            <span id="coSub">Hệ thống dùng chung trực tuyến — đồng bộ thời gian thực</span>
+            <span id="livePill" class="live-pill live-connecting" title="Trạng thái kết nối máy chủ">
+              <span class="live-dot"></span>
+              <span id="liveText">Đang kết nối...</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button id="btnAdminBadge" class="btn btn-glass hidden" type="button" onclick="openPinModal()" title="Quản lý quyền quản trị">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <span id="adminBadgeText">Khóa quản trị</span>
+        </button>
+        <button id="btnShare" class="btn btn-glass" type="button" onclick="openShareModal()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+          <span>Chia sẻ</span>
+        </button>
+        <button id="btnSettings" class="btn btn-glass" type="button" onclick="openSettingsModal()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01A1.65 1.65 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Cài đặt</span>
+        </button>
+        <button id="btnQuickBook" class="btn btn-primary" type="button" onclick="switchTab('booking')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span>Đặt xe ngay</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tab-bar" aria-label="Điều hướng chính">
+    <div class="tab-bar-inner" id="navTabs">
+      <button id="tab-dash" class="tab-btn active" type="button" data-t="dash" onclick="switchTab('dash')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+        <span>Tổng quan</span>
+      </button>
+      <button id="tab-veh" class="tab-btn" type="button" data-t="veh" onclick="switchTab('veh')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 17H3v-5l2-5h10l2 5h4v5h-2"/><circle cx="7.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>
+        <span>Xe / Thiết bị</span>
+        <span id="vehCountBadge" class="tab-count">0</span>
+      </button>
+      <button id="tab-booking" class="tab-btn" type="button" data-t="booking" onclick="switchTab('booking')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="12" y1="14" x2="12" y2="18"/><line x1="10" y1="16" x2="14" y2="16"/></svg>
+        <span>Đặt xe</span>
+      </button>
+      <button id="tab-hist" class="tab-btn" type="button" data-t="hist" onclick="switchTab('hist')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+        <span>Lịch sử</span>
+        <span id="pendingBadge" class="tab-count tab-count-amber hidden">0</span>
+      </button>
+      <button id="tab-log" class="tab-btn" type="button" data-t="log" onclick="switchTab('log')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+        <span>Nhật ký</span>
+      </button>
+    </div>
+  </nav>
+
+  <main class="container">
+    <!-- DASHBOARD -->
+    <section id="sec-dash" class="sec active" aria-labelledby="tab-dash">
+      <div id="stats" class="stats-grid"></div>
+
+      <div class="dash-layout">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Lịch trình hôm nay</h2>
+              <p class="muted" id="todayDateLabel"></p>
+            </div>
+            <button class="btn btn-soft btn-sm" type="button" onclick="switchTab('booking')">+ Tạo chuyến</button>
+          </div>
+          <div id="todayList"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Sắp tới &amp; Chờ duyệt</h2>
+              <p class="muted">Các yêu cầu cần xử lý hoặc sắp khởi hành</p>
+            </div>
+            <button class="btn btn-outline btn-sm" type="button" onclick="switchTab('hist')">Xem tất cả</button>
+          </div>
+          <div id="upcomingList"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Tình trạng đội xe nhanh</h2>
+            <p class="muted">Chọn nhanh một xe / thiết bị sẵn sàng để gửi yêu cầu đặt lịch</p>
+          </div>
+          <button class="btn btn-outline btn-sm" type="button" onclick="switchTab('veh')">Quản lý xe</button>
+        </div>
+        <div id="quickFleetList" class="quick-fleet-grid"></div>
+      </div>
+    </section>
+
+    <!-- VEHICLES -->
+    <section id="sec-veh" class="sec" aria-labelledby="tab-veh">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Thêm xe / thiết bị mới</h2>
+            <p class="muted">Hệ thống tự động gán đơn vị <strong>km</strong> cho ô tô/xe tải và <strong>giờ</strong> cho thiết bị nâng hạ</p>
+          </div>
+        </div>
+        <form id="addVehForm" onsubmit="handleAddVehicle(event)" class="form-grid-3">
+          <div class="field">
+            <label for="vPlate">Biển số / Mã <span class="req">*</span></label>
+            <input id="vPlate" required maxlength="32" placeholder="VD: 51A-123.45 hoặc NÂNG-02">
+          </div>
+          <div class="field">
+            <label for="vName">Tên xe / Thiết bị <span class="req">*</span></label>
+            <input id="vName" required maxlength="80" placeholder="VD: Toyota Innova / Xe nâng 2.5T">
+          </div>
+          <div class="field">
+            <label for="vKind">Phân nhóm</label>
+            <select id="vKind" onchange="syncVehicleUnitLabel()">
+              <option value="passenger">Chở người</option>
+              <option value="cargo">Vận tải hàng</option>
+              <option value="equipment">Thiết bị nâng hạ</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="vDriver">Số chỗ / Tài xế phụ trách</label>
+            <input id="vDriver" maxlength="80" placeholder="VD: 7 chỗ · Nguyễn Văn A">
+          </div>
+          <div class="field">
+            <label for="vKm">Chỉ số hiện tại (<span id="vUnitLabel">km</span>)</label>
+            <input id="vKm" type="number" min="0" step="0.1" value="0">
+          </div>
+          <div class="field">
+            <label for="vNote">Ghi chú</label>
+            <input id="vNote" maxlength="240" placeholder="VD: Hạn đăng kiểm, vị trí đậu...">
+          </div>
+          <div class="form-actions-full">
+            <button id="btnSaveVeh" class="btn btn-blue" type="submit">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span>Lưu xe / thiết bị</span>
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <div class="toolbar">
+        <div class="search-box">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="vehSearch" type="search" placeholder="Tìm theo biển số, tên xe, tài xế..." oninput="renderVehicles()">
+        </div>
+        <select id="vehFilterKind" class="filter-select" onchange="renderVehicles()">
+          <option value="all">Tất cả nhóm</option>
+          <option value="passenger">Chở người</option>
+          <option value="cargo">Vận tải hàng</option>
+          <option value="equipment">Thiết bị nâng hạ</option>
+        </select>
+        <select id="vehFilterStatus" class="filter-select" onchange="renderVehicles()">
+          <option value="all">Tất cả trạng thái</option>
+          <option value="available">Sẵn sàng</option>
+          <option value="maintenance">Bảo dưỡng</option>
+          <option value="inactive">Ngưng hoạt động</option>
+        </select>
+      </div>
+
+      <div id="vehGrid" class="veh-grid"></div>
+    </section>
+
+    <!-- BOOKING -->
+    <section id="sec-booking" class="sec" aria-labelledby="tab-booking">
+      <div class="card booking-card">
+        <div class="card-head">
+          <div>
+            <h2>Đăng ký chuyến đi / mượn thiết bị</h2>
+            <p class="muted">Hệ thống kiểm tra trùng lịch tức thì trên máy chủ để đảm bảo không đặt chồng chéo</p>
+          </div>
+        </div>
+
+        <form id="bookingForm" onsubmit="handleAddBooking(event)">
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="bPerson">Người đặt <span class="req">*</span></label>
+              <input id="bPerson" required maxlength="80" placeholder="Họ và tên người sử dụng">
+            </div>
+            <div class="field">
+              <label for="bDept">Phòng ban / Bộ phận</label>
+              <input id="bDept" maxlength="80" placeholder="VD: Phòng Kỹ thuật, Kho vận...">
+            </div>
+            <div class="field">
+              <label for="bPhone">Số điện thoại liên hệ</label>
+              <input id="bPhone" type="tel" maxlength="30" placeholder="VD: 0909 123 456">
+            </div>
+            <div class="field">
+              <label for="bDate">Ngày đi <span class="req">*</span></label>
+              <input id="bDate" type="date" required oninput="updateBookingAvailabilityHint()">
+            </div>
+            <div class="field">
+              <label for="bStart">Giờ đi <span class="req">*</span></label>
+              <input id="bStart" type="time" value="08:00" required oninput="updateBookingAvailabilityHint()">
+            </div>
+            <div class="field">
+              <label for="bEnd">Giờ về dự kiến <span class="req">*</span></label>
+              <input id="bEnd" type="time" value="17:00" required oninput="updateBookingAvailabilityHint()">
+            </div>
+            <div class="field">
+              <label for="bVeh">Chọn xe / thiết bị</label>
+              <select id="bVeh" onchange="updateBookingAvailabilityHint()">
+                <option value="auto">Tự động chọn xe rảnh (ít km/giờ nhất)</option>
+              </select>
+            </div>
+            <div class="field" id="preferredKindField">
+              <label for="bPreferredKind">Ưu tiên nhóm (khi chọn tự động)</label>
+              <select id="bPreferredKind" onchange="updateBookingAvailabilityHint()">
+                <option value="">Bất kỳ nhóm nào còn rảnh</option>
+                <option value="passenger">Chở người</option>
+                <option value="cargo">Vận tải hàng</option>
+                <option value="equipment">Thiết bị nâng hạ</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="availabilityBanner" class="hint-banner hidden" role="status"></div>
+
+          <div class="field">
+            <label for="bDest">Nơi đến / Khu vực sử dụng <span class="req">*</span></label>
+            <input id="bDest" required maxlength="160" placeholder="VD: KCN Long Hậu, Sân bay Tân Sơn Nhất, Kho B...">
+          </div>
+          <div class="field">
+            <label for="bPurpose">Nội dung công việc <span class="req">*</span></label>
+            <textarea id="bPurpose" rows="2" required maxlength="300" placeholder="Mô tả ngắn gọn mục đích chuyến đi hoặc công việc..."></textarea>
+          </div>
+          <div class="field">
+            <label for="bNote">Ghi chú thêm (nếu có)</label>
+            <input id="bNote" maxlength="240" placeholder="VD: Cần tài xế, mang theo xe đẩy...">
+          </div>
+
+          <div class="form-actions-right">
+            <button class="btn btn-outline" type="button" onclick="resetBookingForm()">Làm mới</button>
+            <button id="btnSubmitBooking" class="btn btn-primary btn-lg" type="submit">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+              <span>Gửi yêu cầu đặt xe</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- HISTORY -->
+    <section id="sec-hist" class="sec" aria-labelledby="tab-hist">
+      <div class="toolbar">
+        <div class="search-box">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="histSearch" type="search" placeholder="Tìm người đặt, nơi đến, biển số, nội dung..." oninput="renderHistory()">
+        </div>
+        <select id="histFilterStatus" class="filter-select" onchange="renderHistory()">
+          <option value="all">Tất cả trạng thái</option>
+          <option value="pending">Chờ duyệt</option>
+          <option value="approved">Đã duyệt</option>
+          <option value="completed">Hoàn thành</option>
+          <option value="cancelled">Đã hủy</option>
+        </select>
+        <input id="histFilterDate" class="filter-date" type="date" onchange="renderHistory()" title="Lọc theo ngày">
+        <button class="btn btn-outline btn-sm" type="button" onclick="clearHistoryFilters()">Xóa lọc</button>
+      </div>
+
+      <div class="card card-table">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Chuyến đi</th>
+                <th>Người đặt</th>
+                <th>Xe / Thiết bị</th>
+                <th>Thời gian</th>
+                <th>Trạng thái</th>
+                <th class="col-actions">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="histBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- LOGS -->
+    <section id="sec-log" class="sec" aria-labelledby="tab-log">
+      <div id="logStats" class="stats-grid stats-compact"></div>
+
+      <div class="card card-table">
+        <div class="card-head card-head-pad">
+          <div>
+            <h2>Nhật ký chuyến hoàn thành</h2>
+            <p class="muted">Lưu trữ tự động khi hoàn tất chuyến và cập nhật chỉ số xe</p>
+          </div>
+          <div class="card-head-actions">
+            <div class="search-box search-box-sm">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input id="logSearch" type="search" placeholder="Tìm nhật ký..." oninput="renderLogs()">
+            </div>
+            <select id="logFilterVeh" class="filter-select" onchange="renderLogs()">
+              <option value="all">Tất cả xe</option>
+            </select>
+            <a id="btnExportCsv" class="btn btn-blue btn-sm" href="/api/export/csv">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Xuất CSV</span>
+            </a>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Ngày</th>
+                <th>Xe / Thiết bị</th>
+                <th>Người sử dụng</th>
+                <th>Nơi đến &amp; Nội dung</th>
+                <th>Chỉ số đi → về</th>
+                <th>Quãng / Giờ</th>
+                <th class="col-actions-sm"></th>
+              </tr>
+            </thead>
+            <tbody id="logBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span>Dữ liệu được lưu trữ trực tiếp trên máy chủ và đồng bộ tự động tới mọi người đang mở trang.</span>
+  </footer>
+
+  <!-- COMPLETE TRIP MODAL -->
+  <div id="completeModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="completeModalTitle">
+    <div class="modal-backdrop" onclick="closeModal('completeModal')"></div>
+    <div class="modal-dialog">
+      <div class="modal-head">
+        <h3 id="completeModalTitle">Hoàn tất chuyến đi</h3>
+        <button class="icon-btn" type="button" onclick="closeModal('completeModal')" aria-label="Đóng">✕</button>
+      </div>
+      <form onsubmit="submitCompleteTrip(event)">
+        <input id="cmpBookingId" type="hidden">
+        <div id="cmpSummary" class="modal-summary"></div>
+        <div class="field">
+          <label for="cmpEndKm">Chỉ số đồng hồ kết thúc (<span id="cmpUnit">km</span>) <span class="req">*</span></label>
+          <input id="cmpEndKm" type="number" step="0.1" required oninput="updateCmpPreview()">
+          <small id="cmpHint" class="field-hint"></small>
+        </div>
+        <div class="field">
+          <label for="cmpNote">Ghi chú chuyến đi</label>
+          <input id="cmpNote" maxlength="240" placeholder="VD: Xe sạch, đổ thêm nhiên liệu, giao hàng đủ...">
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-outline" type="button" onclick="closeModal('completeModal')">Đóng</button>
+          <button class="btn btn-green" type="submit">Xác nhận hoàn thành</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- EDIT VEHICLE MODAL -->
+  <div id="editVehModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="editVehModalTitle">
+    <div class="modal-backdrop" onclick="closeModal('editVehModal')"></div>
+    <div class="modal-dialog">
+      <div class="modal-head">
+        <h3 id="editVehModalTitle">Chỉnh sửa xe / thiết bị</h3>
+        <button class="icon-btn" type="button" onclick="closeModal('editVehModal')" aria-label="Đóng">✕</button>
+      </div>
+      <form onsubmit="submitEditVehicle(event)">
+        <input id="evId" type="hidden">
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="evPlate">Biển số / Mã <span class="req">*</span></label>
+            <input id="evPlate" required maxlength="32">
+          </div>
+          <div class="field">
+            <label for="evName">Tên xe / Thiết bị <span class="req">*</span></label>
+            <input id="evName" required maxlength="80">
+          </div>
+          <div class="field">
+            <label for="evKind">Phân nhóm</label>
+            <select id="evKind">
+              <option value="passenger">Chở người</option>
+              <option value="cargo">Vận tải hàng</option>
+              <option value="equipment">Thiết bị nâng hạ</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="evStatus">Trạng thái</label>
+            <select id="evStatus">
+              <option value="available">Sẵn sàng</option>
+              <option value="maintenance">Bảo dưỡng</option>
+              <option value="inactive">Ngưng hoạt động</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="evDriver">Số chỗ / Tài xế</label>
+            <input id="evDriver" maxlength="80">
+          </div>
+          <div class="field">
+            <label for="evKm">Chỉ số hiện tại (km / giờ)</label>
+            <input id="evKm" type="number" min="0" step="0.1" required>
+          </div>
+        </div>
+        <div class="field">
+          <label for="evNote">Ghi chú</label>
+          <input id="evNote" maxlength="240">
+        </div>
+        <div class="modal-actions modal-actions-split">
+          <button class="btn btn-danger-soft" type="button" onclick="confirmDeleteVehicle()">Xóa xe</button>
+          <div class="modal-actions-right">
+            <button class="btn btn-outline" type="button" onclick="closeModal('editVehModal')">Đóng</button>
+            <button class="btn btn-blue" type="submit">Lưu thay đổi</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- SETTINGS MODAL -->
+  <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+    <div class="modal-backdrop" onclick="closeModal('settingsModal')"></div>
+    <div class="modal-dialog modal-dialog-wide">
+      <div class="modal-head">
+        <h3 id="settingsModalTitle">Cài đặt hệ thống &amp; Sao lưu</h3>
+        <button class="icon-btn" type="button" onclick="closeModal('settingsModal')" aria-label="Đóng">✕</button>
+      </div>
+      <form onsubmit="submitSettings(event)">
+        <div class="field">
+          <label for="setCoName">Tên đơn vị / Công ty <span class="req">*</span></label>
+          <input id="setCoName" required maxlength="80">
+        </div>
+        <div class="field">
+          <label for="setCoSub">Dòng mô tả dưới tiêu đề</label>
+          <input id="setCoSub" maxlength="140">
+        </div>
+        <hr class="divider">
+        <div class="field">
+          <label for="setNewPin">Mã PIN quản trị (tùy chọn — 4 đến 16 ký tự)</label>
+          <input id="setNewPin" type="password" minlength="4" maxlength="16" placeholder="Để trống nếu không đổi PIN">
+          <small id="pinStatusHint" class="field-hint"></small>
+        </div>
+        <div id="removePinRow" class="field hidden">
+          <label class="checkbox-label">
+            <input id="setRemovePin" type="checkbox">
+            <span>Gỡ bỏ mã PIN (cho phép mọi người cùng duyệt &amp; sửa xe)</span>
+          </label>
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-outline" type="button" onclick="closeModal('settingsModal')">Đóng</button>
+          <button class="btn btn-blue" type="submit">Lưu cài đặt</button>
+        </div>
+      </form>
+
+      <hr class="divider">
+      <div class="backup-section">
+        <h4>Sao lưu &amp; Khôi phục dữ liệu (JSON)</h4>
+        <p class="muted">Tải toàn bộ danh sách xe, lịch đặt và nhật ký để lưu dự phòng hoặc chuyển sang máy chủ khác.</p>
+        <div class="backup-actions">
+          <button class="btn btn-outline btn-sm" type="button" onclick="downloadBackup()">Tải bản sao lưu (.json)</button>
+          <label class="btn btn-soft btn-sm file-btn">
+            <span>Khôi phục từ file .json</span>
+            <input id="restoreFileInput" type="file" accept=".json,application/json" onchange="handleRestoreFile(event)">
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHARE MODAL -->
+  <div id="shareModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="shareModalTitle">
+    <div class="modal-backdrop" onclick="closeModal('shareModal')"></div>
+    <div class="modal-dialog">
+      <div class="modal-head">
+        <h3 id="shareModalTitle">Chia sẻ cho mọi người cùng dùng</h3>
+        <button class="icon-btn" type="button" onclick="closeModal('shareModal')" aria-label="Đóng">✕</button>
+      </div>
+      <p class="muted">Gửi đường dẫn bên dưới qua Zalo, Messenger hoặc email nội bộ. Mọi thay đổi được đồng bộ trực tiếp giữa tất cả thiết bị.</p>
+      <div class="copy-row">
+        <input id="shareUrlInput" type="text" readonly>
+        <button class="btn btn-primary" type="button" onclick="copyShareUrl()">Sao chép</button>
+      </div>
+      <div class="share-tip">
+        <strong>Mẹo:</strong> Khi đưa web lên mạng (Render / Railway / VPS), đường dẫn này sẽ là tên miền online cố định để cả công ty mở trên điện thoại và máy tính.
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-outline" type="button" onclick="closeModal('shareModal')">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADMIN PIN MODAL -->
+  <div id="pinModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pinModalTitle">
+    <div class="modal-backdrop" onclick="closeModal('pinModal')"></div>
+    <div class="modal-dialog modal-dialog-sm">
+      <div class="modal-head">
+        <h3 id="pinModalTitle">Mở khóa quyền quản trị</h3>
+        <button class="icon-btn" type="button" onclick="closeModal('pinModal')" aria-label="Đóng">✕</button>
+      </div>
+      <form onsubmit="submitAdminPin(event)">
+        <p class="muted">Nhập mã PIN để thêm/sửa xe, duyệt lịch hoặc thay đổi cài đặt. Nhân viên vẫn có thể xem lịch và gửi yêu cầu đặt xe bình thường.</p>
+        <div class="field">
+          <label for="pinInput">Mã PIN quản trị</label>
+          <input id="pinInput" type="password" required placeholder="Nhập mã PIN...">
+        </div>
+        <div class="modal-actions modal-actions-split">
+          <button id="btnLockAdmin" class="btn btn-outline hidden" type="button" onclick="lockAdmin()">Khóa lại</button>
+          <div class="modal-actions-right">
+            <button class="btn btn-outline" type="button" onclick="closeModal('pinModal')">Đóng</button>
+            <button class="btn btn-primary" type="submit">Mở khóa</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

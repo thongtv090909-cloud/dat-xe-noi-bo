@@ -1,0 +1,876 @@
+'use strict';
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const PORT = Number(process.env.PORT) || 3000;
+const HOST = process.env.HOST || '0.0.0.0';
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const DATA_FILE = process.env.DATA_FILE
+  ? path.resolve(process.env.DATA_FILE)
+  : path.join(__dirname, 'data', 'db.json');
+const MAX_BODY_BYTES = 2 * 1024 * 1024;
+const TIME_ZONE = process.env.TZ_NAME || 'Asia/Ho_Chi_Minh';
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
+};
+
+const VALID_KINDS = new Set(['passenger', 'cargo', 'equipment']);
+const VALID_VEHICLE_STATUS = new Set(['available', 'maintenance', 'inactive']);
+const VALID_BOOKING_STATUS = new Set(['pending', 'approved', 'completed', 'cancelled']);
+
+function todayVN() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
+function addDays(dateStr, days) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
+  return dt.toISOString().slice(0, 10);
+}
+
+function isValidDateStr(s) {
+  return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+}
+
+function isValidTimeStr(s) {
+  return typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
+}
+
+function hashPin(pin) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(String(pin), salt, 32).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifyPin(pin, stored) {
+  if (!stored) return true;
+  if (typeof pin !== 'string' || !pin) return false;
+  const parts = stored.split(':');
+  if (parts.length !== 2) return false;
+  const [salt, keyHex] = parts;
+  const derived = crypto.scryptSync(pin, salt, 32);
+  const keyBuf = Buffer.from(keyHex, 'hex');
+  if (derived.length !== keyBuf.length) return false;
+  return crypto.timingSafeEqual(derived, keyBuf);
+}
+
+function unitForKind(kind) {
+  return kind === 'equipment' ? 'giờ' : 'km';
+}
+
+function createSampleDb() {
+  const td = todayVN();
+  const tomorrow = addDays(td, 1);
+  const yesterday = addDays(td, -1);
+  const now = new Date().toISOString();
+
+  return {
+    settings: {
+      name: 'Đặt xe & Thiết bị nội bộ',
+      sub: 'Hệ thống dùng chung trực tuyến — đồng bộ thời gian thực',
+      adminPinHash: null,
+    },
+    vehicles: [
+      {
+        id: 1,
+        plate: '51A-664.21',
+        name: 'Toyota Vios 1.5G',
+        kind: 'passenger',
+        driver: '5 chỗ · Bùi Hà',
+        unit: 'km',
+        km: 33880,
+        status: 'available',
+        note: 'Xe phục vụ công tác nội thành & liên tỉnh',
+      },
+      {
+        id: 2,
+        plate: 'NÂNG-D01',
+        name: 'Toyota 8FD25 (2.5T)',
+        kind: 'equipment',
+        driver: 'Nguyễn Hùng',
+        unit: 'giờ',
+        km: 3250,
+        status: 'available',
+        note: 'Xe nâng dầu khu vực kho A',
+      },
+      {
+        id: 3,
+        plate: '51D-715.09',
+        name: 'Kia K250 (2.49T)',
+        kind: 'cargo',
+        driver: 'Lê Đức',
+        unit: 'km',
+        km: 54780,
+        status: 'available',
+        note: 'Thùng kín giao hàng tuyến miền Nam',
+      },
+    ],
+    bookings: [
+      {
+        id: 1001,
+        person: 'Trần Minh Tuấn',
+        dept: 'Phòng Kỹ thuật',
+        phone: '0908 123 456',
+        vid: 1,
+        date: td,
+        start: '08:30',
+        end: '11:30',
+        dest: 'KCN Tân Bình, TP.HCM',
+        purpose: 'Kiểm tra thiết bị định kỳ tại xưởng đối tác',
+        status: 'approved',
+        note: '',
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 1002,
+        person: 'Nguyễn Thị Lan',
+        dept: 'Kho vận',
+        phone: '0912 456 789',
+        vid: 2,
+        date: tomorrow,
+        start: '13:30',
+        end: '16:30',
+        dest: 'Bãi nhập hàng cổng số 2',
+        purpose: 'Hạ container nguyên vật liệu lô T12',
+        status: 'pending',
+        note: '',
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
+    logs: [
+      {
+        id: 2001,
+        bookingId: null,
+        date: yesterday,
+        vid: 3,
+        plate: '51D-715.09',
+        name: 'Kia K250 (2.49T)',
+        unit: 'km',
+        person: 'Phạm Hoàng Nam',
+        dept: 'Phòng Kinh doanh',
+        dest: 'Kho Bình Dương',
+        purpose: 'Giao đơn hàng linh kiện đợt 4',
+        startKm: 54715,
+        endKm: 54780,
+        run: 65,
+        note: 'Giao đủ hàng, đúng giờ',
+        completedAt: now,
+      },
+    ],
+  };
+}
+
+function ensureDataDir() {
+  const dir = path.dirname(DATA_FILE);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+}
+
+function normalizeDb(raw) {
+  const base = createSampleDb();
+  if (!raw || typeof raw !== 'object') return base;
+  const vehicles = Array.isArray(raw.vehicles) ? raw.vehicles : base.vehicles;
+  const bookings = Array.isArray(raw.bookings) ? raw.bookings : [];
+  const logs = Array.isArray(raw.logs) ? raw.logs : [];
+  return {
+    settings: {
+      name: String(raw.settings?.name || base.settings.name).trim() || base.settings.name,
+      sub: String(raw.settings?.sub || base.settings.sub).trim(),
+      adminPinHash: raw.settings?.adminPinHash || null,
+    },
+    vehicles: vehicles.map((v) => ({
+      id: Number(v.id),
+      plate: String(v.plate || '').trim(),
+      name: String(v.name || '').trim(),
+      kind: VALID_KINDS.has(v.kind) ? v.kind : 'passenger',
+      driver: String(v.driver || '').trim(),
+      unit: v.unit === 'giờ' || v.kind === 'equipment' ? 'giờ' : 'km',
+      km: Math.max(0, Number(v.km) || 0),
+      status: VALID_VEHICLE_STATUS.has(v.status) ? v.status : 'available',
+      note: String(v.note || '').trim(),
+    })),
+    bookings: bookings.map((b) => ({
+      id: Number(b.id),
+      person: String(b.person || '').trim(),
+      dept: String(b.dept || '').trim(),
+      phone: String(b.phone || '').trim(),
+      vid: Number(b.vid),
+      date: String(b.date || todayVN()),
+      start: String(b.start || '08:00'),
+      end: String(b.end || '17:00'),
+      dest: String(b.dest || '').trim(),
+      purpose: String(b.purpose || '').trim(),
+      status: VALID_BOOKING_STATUS.has(b.status) ? b.status : 'pending',
+      note: String(b.note || '').trim(),
+      createdAt: b.createdAt || new Date().toISOString(),
+      updatedAt: b.updatedAt || new Date().toISOString(),
+    })),
+    logs: logs.map((l) => ({
+      id: Number(l.id || Date.now()),
+      bookingId: l.bookingId ?? null,
+      date: String(l.date || todayVN()),
+      vid: l.vid != null ? Number(l.vid) : null,
+      plate: String(l.plate || '').trim(),
+      name: String(l.name || '').trim(),
+      unit: l.unit === 'giờ' ? 'giờ' : 'km',
+      person: String(l.person || '').trim(),
+      dept: String(l.dept || '').trim(),
+      dest: String(l.dest || '').trim(),
+      purpose: String(l.purpose || '').trim(),
+      startKm: Number(l.startKm) || 0,
+      endKm: Number(l.endKm) || 0,
+      run: Math.max(0, Number(l.run) || 0),
+      note: String(l.note || '').trim(),
+      completedAt: l.completedAt || new Date().toISOString(),
+    })),
+  };
+}
+
+let db = null;
+
+function loadDb() {
+  ensureDataDir();
+  if (!fs.existsSync(DATA_FILE)) {
+    db = createSampleDb();
+    saveDb();
+    return;
+  }
+  try {
+    const raw = fs.readFileSync(DATA_FILE, 'utf8');
+    db = normalizeDb(JSON.parse(raw));
+  } catch (err) {
+    console.error('Failed to read db.json, creating backup and starting fresh:', err.message);
+    const corruptBackup = `${DATA_FILE}.corrupt-${Date.now()}`;
+    try {
+      fs.copyFileSync(DATA_FILE, corruptBackup);
+    } catch (_) {}
+    db = createSampleDb();
+    saveDb();
+  }
+}
+
+function saveDb() {
+  ensureDataDir();
+  const tmpFile = `${DATA_FILE}.tmp-${process.pid}-${Date.now()}`;
+  const payload = JSON.stringify(db, null, 2);
+  fs.writeFileSync(tmpFile, payload, 'utf8');
+  fs.renameSync(tmpFile, DATA_FILE);
+}
+
+let nextSeq = 1;
+function newId() {
+  return Date.now() * 100 + (nextSeq++ % 100);
+}
+
+// SSE clients
+const sseClients = new Set();
+
+function broadcastUpdate(reason = 'sync') {
+  const payload = `event: update\ndata: ${JSON.stringify({ ts: Date.now(), reason })}\n\n`;
+  for (const res of sseClients) {
+    try {
+      res.write(payload);
+    } catch (_) {
+      sseClients.delete(res);
+    }
+  }
+}
+
+// Keep SSE connections alive through reverse proxies
+setInterval(() => {
+  for (const res of sseClients) {
+    try {
+      res.write(': ping\n\n');
+    } catch (_) {
+      sseClients.delete(res);
+    }
+  }
+}, 25000).unref();
+
+function hasOverlap(vid, date, start, end, excludeBookingId = null) {
+  return db.bookings.some((b) => {
+    if (excludeBookingId != null && b.id === excludeBookingId) return false;
+    if (b.vid !== vid || b.date !== date) return false;
+    if (b.status === 'cancelled' || b.status === 'completed') return false;
+    return start < b.end && end > b.start;
+  });
+}
+
+function publicState(req) {
+  const pin = req.headers['x-admin-pin'] || '';
+  const hasPin = Boolean(db.settings.adminPinHash);
+  const isAdmin = !hasPin || verifyPin(String(pin), db.settings.adminPinHash);
+  return {
+    settings: {
+      name: db.settings.name,
+      sub: db.settings.sub,
+      hasPin,
+    },
+    isAdmin,
+    today: todayVN(),
+    onlineClients: sseClients.size,
+    vehicles: db.vehicles,
+    bookings: db.bookings,
+    logs: db.logs,
+  };
+}
+
+function sendJson(res, status, data) {
+  const body = JSON.stringify(data);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  res.end(body);
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        reject(Object.assign(new Error('Dữ liệu gửi lên quá lớn'), { status: 413 }));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (!chunks.length) return resolve({});
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+      } catch (_) {
+        reject(Object.assign(new Error('Định dạng JSON không hợp lệ'), { status: 400 }));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function requireAdmin(req, res) {
+  if (!db.settings.adminPinHash) return true;
+  const pin = String(req.headers['x-admin-pin'] || '');
+  if (verifyPin(pin, db.settings.adminPinHash)) return true;
+  sendJson(res, 403, { error: 'Cần mở khóa quyền quản trị (PIN) để thực hiện thao tác này.' });
+  return false;
+}
+
+function csvCell(val) {
+  const s = String(val ?? '');
+  return `"${s.replace(/"/g, '""')}"`;
+}
+
+function handleExportCsv(res) {
+  const headers = [
+    'Ngày',
+    'Biển số / Mã',
+    'Tên xe / Thiết bị',
+    'Đơn vị',
+    'Người đặt',
+    'Phòng ban',
+    'Nơi đến',
+    'Nội dung',
+    'Chỉ số đầu',
+    'Chỉ số cuối',
+    'Quãng chạy / Giờ chạy',
+    'Ghi chú',
+  ];
+  const rows = [
+    headers,
+    ...db.logs.map((l) => [
+      l.date,
+      l.plate,
+      l.name,
+      l.unit || 'km',
+      l.person,
+      l.dept || '',
+      l.dest,
+      l.purpose || '',
+      l.startKm,
+      l.endKm,
+      l.run,
+      l.note || '',
+    ]),
+  ];
+  const csv = '\uFEFF' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n');
+  res.writeHead(200, {
+    'Content-Type': 'text/csv; charset=utf-8',
+    'Content-Disposition': `attachment; filename="nhat-ky-xe-${todayVN()}.csv"`,
+    'Cache-Control': 'no-store',
+  });
+  res.end(csv);
+}
+
+function serveStatic(reqPath, res) {
+  // Ignore favicon.ico 404 noise if a browser requests it directly
+  if (reqPath === '/favicon.ico') {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+
+  let cleanPath = reqPath === '/' ? '/index.html' : reqPath;
+  cleanPath = path.normalize(cleanPath).replace(/^(\.\.(\/|\\|$))+/, '');
+  let filePath = path.join(PUBLIC_DIR, cleanPath);
+
+  if (!filePath.startsWith(PUBLIC_DIR)) {
+    res.writeHead(403);
+    res.end('Forbidden');
+    return;
+  }
+
+  if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+    // Fallback to index.html for unknown non-API HTML routes
+    if (!path.extname(cleanPath)) {
+      filePath = path.join(PUBLIC_DIR, 'index.html');
+    } else {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Không tìm thấy tệp');
+      return;
+    }
+  }
+
+  const ext = path.extname(filePath).toLowerCase();
+  const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+  const cacheControl = ['.html', '.css', '.js'].includes(ext) ? 'no-cache' : 'public, max-age=3600';
+
+  res.writeHead(200, {
+    'Content-Type': contentType,
+    'Cache-Control': cacheControl,
+    'X-Content-Type-Options': 'nosniff',
+  });
+  fs.createReadStream(filePath).pipe(res);
+}
+
+async function handleApi(req, res, url) {
+  const { pathname } = url;
+  const method = req.method;
+
+  // Health check
+  if (method === 'GET' && pathname === '/api/health') {
+    return sendJson(res, 200, {
+      ok: true,
+      onlineClients: sseClients.size,
+      today: todayVN(),
+      uptime: Math.round(process.uptime()),
+    });
+  }
+
+  // Real-time SSE stream
+  if (method === 'GET' && pathname === '/api/events') {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    });
+    res.write(`retry: 3000\n: connected\n\nevent: connected\ndata: ${JSON.stringify({ ts: Date.now() })}\n\n`);
+    sseClients.add(res);
+    req.on('close', () => {
+      sseClients.delete(res);
+    });
+    return;
+  }
+
+  // State
+  if (method === 'GET' && pathname === '/api/state') {
+    return sendJson(res, 200, publicState(req));
+  }
+
+  // Verify admin PIN
+  if (method === 'POST' && pathname === '/api/admin/verify') {
+    const body = await readJsonBody(req);
+    const hasPin = Boolean(db.settings.adminPinHash);
+    if (!hasPin) return sendJson(res, 200, { ok: true, hasPin: false });
+    const ok = verifyPin(String(body.pin || ''), db.settings.adminPinHash);
+    if (!ok) return sendJson(res, 403, { ok: false, error: 'Mã PIN không đúng.' });
+    return sendJson(res, 200, { ok: true, hasPin: true });
+  }
+
+  // Settings
+  if (method === 'PUT' && pathname === '/api/settings') {
+    if (!requireAdmin(req, res)) return;
+    const body = await readJsonBody(req);
+    if (body.name !== undefined) {
+      const name = String(body.name).trim();
+      if (!name) return sendJson(res, 400, { error: 'Tên đơn vị không được để trống.' });
+      db.settings.name = name.slice(0, 80);
+    }
+    if (body.sub !== undefined) {
+      db.settings.sub = String(body.sub).trim().slice(0, 140);
+    }
+    if (body.removePin) {
+      db.settings.adminPinHash = null;
+    } else if (body.newPin !== undefined && body.newPin !== '') {
+      const pin = String(body.newPin).trim();
+      if (pin.length < 4 || pin.length > 16) {
+        return sendJson(res, 400, { error: 'Mã PIN phải từ 4 đến 16 ký tự.' });
+      }
+      db.settings.adminPinHash = hashPin(pin);
+    }
+    saveDb();
+    broadcastUpdate('settings');
+    return sendJson(res, 200, publicState(req));
+  }
+
+  // Add vehicle
+  if (method === 'POST' && pathname === '/api/vehicles') {
+    if (!requireAdmin(req, res)) return;
+    const body = await readJsonBody(req);
+    const plate = String(body.plate || '').trim().toUpperCase().slice(0, 32);
+    const name = String(body.name || '').trim().slice(0, 80);
+    const kind = VALID_KINDS.has(body.kind) ? body.kind : 'passenger';
+    const driver = String(body.driver || '').trim().slice(0, 80);
+    const km = Math.max(0, Number(body.km) || 0);
+    const status = VALID_VEHICLE_STATUS.has(body.status) ? body.status : 'available';
+    const note = String(body.note || '').trim().slice(0, 240);
+
+    if (!plate || !name) {
+      return sendJson(res, 400, { error: 'Vui lòng nhập đầy đủ biển số/mã và tên xe/thiết bị.' });
+    }
+    if (db.vehicles.some((v) => v.plate.toLowerCase() === plate.toLowerCase())) {
+      return sendJson(res, 409, { error: `Biển số / mã "${plate}" đã tồn tại.` });
+    }
+
+    const vehicle = {
+      id: newId(),
+      plate,
+      name,
+      kind,
+      driver,
+      unit: unitForKind(kind),
+      km,
+      status,
+      note,
+    };
+    db.vehicles.unshift(vehicle);
+    saveDb();
+    broadcastUpdate('vehicles');
+    return sendJson(res, 201, { vehicle, state: publicState(req) });
+  }
+
+  // Update vehicle
+  const vehMatch = pathname.match(/^\/api\/vehicles\/(\d+)$/);
+  if (vehMatch && method === 'PUT') {
+    if (!requireAdmin(req, res)) return;
+    const id = Number(vehMatch[1]);
+    const v = db.vehicles.find((x) => x.id === id);
+    if (!v) return sendJson(res, 404, { error: 'Không tìm thấy xe / thiết bị.' });
+
+    const body = await readJsonBody(req);
+    if (body.plate !== undefined) {
+      const plate = String(body.plate).trim().toUpperCase().slice(0, 32);
+      if (!plate) return sendJson(res, 400, { error: 'Biển số / mã không được để trống.' });
+      if (db.vehicles.some((x) => x.id !== id && x.plate.toLowerCase() === plate.toLowerCase())) {
+        return sendJson(res, 409, { error: `Biển số / mã "${plate}" đã tồn tại.` });
+      }
+      v.plate = plate;
+    }
+    if (body.name !== undefined) {
+      const name = String(body.name).trim().slice(0, 80);
+      if (!name) return sendJson(res, 400, { error: 'Tên xe / thiết bị không được để trống.' });
+      v.name = name;
+    }
+    if (body.kind !== undefined && VALID_KINDS.has(body.kind)) {
+      v.kind = body.kind;
+      v.unit = unitForKind(body.kind);
+    }
+    if (body.driver !== undefined) v.driver = String(body.driver).trim().slice(0, 80);
+    if (body.km !== undefined) {
+      const km = Number(body.km);
+      if (!Number.isFinite(km) || km < 0) {
+        return sendJson(res, 400, { error: 'Chỉ số km / giờ không hợp lệ.' });
+      }
+      v.km = km;
+    }
+    if (body.status !== undefined && VALID_VEHICLE_STATUS.has(body.status)) {
+      v.status = body.status;
+    }
+    if (body.note !== undefined) v.note = String(body.note).trim().slice(0, 240);
+
+    saveDb();
+    broadcastUpdate('vehicles');
+    return sendJson(res, 200, { vehicle: v, state: publicState(req) });
+  }
+
+  // Delete vehicle
+  if (vehMatch && method === 'DELETE') {
+    if (!requireAdmin(req, res)) return;
+    const id = Number(vehMatch[1]);
+    const idx = db.vehicles.findIndex((x) => x.id === id);
+    if (idx === -1) return sendJson(res, 404, { error: 'Không tìm thấy xe / thiết bị.' });
+
+    const activeBooking = db.bookings.some(
+      (b) => b.vid === id && (b.status === 'pending' || b.status === 'approved')
+    );
+    if (activeBooking) {
+      return sendJson(res, 409, {
+        error: 'Xe này đang có lịch đặt chờ duyệt hoặc đã duyệt. Hãy huỷ/hoàn tất trước khi xóa.',
+      });
+    }
+
+    db.vehicles.splice(idx, 1);
+    saveDb();
+    broadcastUpdate('vehicles');
+    return sendJson(res, 200, { ok: true, state: publicState(req) });
+  }
+
+  // Create booking (open to everyone so colleagues can easily request vehicles)
+  if (method === 'POST' && pathname === '/api/bookings') {
+    const body = await readJsonBody(req);
+    const person = String(body.person || '').trim().slice(0, 80);
+    const dept = String(body.dept || '').trim().slice(0, 80);
+    const phone = String(body.phone || '').trim().slice(0, 30);
+    const date = String(body.date || '').trim();
+    const start = String(body.start || '').trim();
+    const end = String(body.end || '').trim();
+    const dest = String(body.dest || '').trim().slice(0, 160);
+    const purpose = String(body.purpose || '').trim().slice(0, 300);
+    const note = String(body.note || '').trim().slice(0, 240);
+    const rawVid = body.vid;
+    const preferredKind = VALID_KINDS.has(body.preferredKind) ? body.preferredKind : null;
+
+    if (!person || !dest || !purpose) {
+      return sendJson(res, 400, { error: 'Vui lòng nhập đầy đủ người đặt, nơi đến và nội dung công việc.' });
+    }
+    if (!isValidDateStr(date)) {
+      return sendJson(res, 400, { error: 'Ngày đi không hợp lệ.' });
+    }
+    if (!isValidTimeStr(start) || !isValidTimeStr(end) || end <= start) {
+      return sendJson(res, 400, { error: 'Giờ về phải sau giờ đi.' });
+    }
+
+    let vehicle = null;
+    if (rawVid === 'auto' || rawVid === '' || rawVid == null) {
+      const candidates = db.vehicles
+        .filter((v) => v.status === 'available')
+        .filter((v) => !preferredKind || v.kind === preferredKind)
+        .filter((v) => !hasOverlap(v.id, date, start, end))
+        .sort((a, b) => a.km - b.km);
+      vehicle = candidates[0] || null;
+      if (!vehicle) {
+        const msg = preferredKind
+          ? 'Không còn xe/thiết bị rảnh thuộc nhóm đã chọn trong khung giờ này.'
+          : 'Tất cả xe/thiết bị đều bận hoặc bảo dưỡng trong khung giờ này.';
+        return sendJson(res, 409, { error: msg });
+      }
+    } else {
+      const vid = Number(rawVid);
+      vehicle = db.vehicles.find((v) => v.id === vid) || null;
+      if (!vehicle) return sendJson(res, 404, { error: 'Xe / thiết bị được chọn không tồn tại.' });
+      if (vehicle.status !== 'available') {
+        return sendJson(res, 409, { error: `${vehicle.plate} hiện đang tạm dừng / bảo dưỡng.` });
+      }
+      if (hasOverlap(vehicle.id, date, start, end)) {
+        return sendJson(res, 409, {
+          error: `${vehicle.plate} đã bị trùng lịch trong khung giờ ${start}–${end} ngày ${date}.`,
+        });
+      }
+    }
+
+    const now = new Date().toISOString();
+    const booking = {
+      id: newId(),
+      person,
+      dept,
+      phone,
+      vid: vehicle.id,
+      date,
+      start,
+      end,
+      dest,
+      purpose,
+      status: 'pending',
+      note,
+      createdAt: now,
+      updatedAt: now,
+    };
+    db.bookings.unshift(booking);
+    saveDb();
+    broadcastUpdate('bookings');
+    return sendJson(res, 201, { booking, vehicle, state: publicState(req) });
+  }
+
+  // Update booking status
+  const statusMatch = pathname.match(/^\/api\/bookings\/(\d+)\/status$/);
+  if (statusMatch && method === 'PATCH') {
+    if (!requireAdmin(req, res)) return;
+    const id = Number(statusMatch[1]);
+    const b = db.bookings.find((x) => x.id === id);
+    if (!b) return sendJson(res, 404, { error: 'Không tìm thấy lịch đặt.' });
+
+    const body = await readJsonBody(req);
+    const nextStatus = String(body.status || '');
+    if (!VALID_BOOKING_STATUS.has(nextStatus)) {
+      return sendJson(res, 400, { error: 'Trạng thái không hợp lệ.' });
+    }
+
+    const v = db.vehicles.find((x) => x.id === b.vid);
+
+    if ((nextStatus === 'approved' || nextStatus === 'pending') && v) {
+      if (v.status !== 'available' && b.status === 'cancelled') {
+        return sendJson(res, 409, { error: `${v.plate} đang bảo dưỡng / ngưng hoạt động.` });
+      }
+      if (hasOverlap(v.id, b.date, b.start, b.end, b.id)) {
+        return sendJson(res, 409, {
+          error: `${v.plate} bị trùng lịch với chuyến khác trong khung giờ ${b.start}–${b.end}.`,
+        });
+      }
+    }
+
+    if (nextStatus === 'completed') {
+      if (b.status === 'completed') {
+        return sendJson(res, 400, { error: 'Chuyến này đã được hoàn tất trước đó.' });
+      }
+      const startKm = v ? v.km : 0;
+      const endKm = body.endKm !== undefined && body.endKm !== '' ? Number(body.endKm) : NaN;
+      if (!Number.isFinite(endKm) || endKm < startKm) {
+        return sendJson(res, 400, {
+          error: `Chỉ số kết thúc phải lớn hơn hoặc bằng chỉ số hiện tại (${startKm.toLocaleString('vi-VN')}).`,
+        });
+      }
+      const note = String(body.note || '').trim().slice(0, 240);
+      const run = Math.round((endKm - startKm) * 100) / 100;
+      db.logs.unshift({
+        id: newId(),
+        bookingId: b.id,
+        date: b.date,
+        vid: v ? v.id : b.vid,
+        plate: v ? v.plate : 'Đã xóa',
+        name: v ? v.name : '',
+        unit: v ? v.unit : 'km',
+        person: b.person,
+        dept: b.dept,
+        dest: b.dest,
+        purpose: b.purpose,
+        startKm,
+        endKm,
+        run,
+        note,
+        completedAt: new Date().toISOString(),
+      });
+      if (v) v.km = endKm;
+      if (note) b.note = note;
+    }
+
+    if (body.note !== undefined && nextStatus !== 'completed') {
+      b.note = String(body.note).trim().slice(0, 240);
+    }
+
+    b.status = nextStatus;
+    b.updatedAt = new Date().toISOString();
+    saveDb();
+    broadcastUpdate('bookings');
+    return sendJson(res, 200, { booking: b, state: publicState(req) });
+  }
+
+  // Delete booking
+  const bookMatch = pathname.match(/^\/api\/bookings\/(\d+)$/);
+  if (bookMatch && method === 'DELETE') {
+    if (!requireAdmin(req, res)) return;
+    const id = Number(bookMatch[1]);
+    const idx = db.bookings.findIndex((x) => x.id === id);
+    if (idx === -1) return sendJson(res, 404, { error: 'Không tìm thấy lịch đặt.' });
+    db.bookings.splice(idx, 1);
+    saveDb();
+    broadcastUpdate('bookings');
+    return sendJson(res, 200, { ok: true, state: publicState(req) });
+  }
+
+  // Delete log
+  const logMatch = pathname.match(/^\/api\/logs\/(\d+)$/);
+  if (logMatch && method === 'DELETE') {
+    if (!requireAdmin(req, res)) return;
+    const id = Number(logMatch[1]);
+    const idx = db.logs.findIndex((x) => x.id === id);
+    if (idx === -1) return sendJson(res, 404, { error: 'Không tìm thấy dòng nhật ký.' });
+    db.logs.splice(idx, 1);
+    saveDb();
+    broadcastUpdate('logs');
+    return sendJson(res, 200, { ok: true, state: publicState(req) });
+  }
+
+  // Export CSV
+  if (method === 'GET' && pathname === '/api/export/csv') {
+    return handleExportCsv(res);
+  }
+
+  // Backup JSON
+  if (method === 'GET' && pathname === '/api/backup') {
+    if (!requireAdmin(req, res)) return;
+    const safeCopy = {
+      exportedAt: new Date().toISOString(),
+      settings: { name: db.settings.name, sub: db.settings.sub },
+      vehicles: db.vehicles,
+      bookings: db.bookings,
+      logs: db.logs,
+    };
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Disposition': `attachment; filename="backup-dat-xe-${todayVN()}.json"`,
+      'Cache-Control': 'no-store',
+    });
+    return res.end(JSON.stringify(safeCopy, null, 2));
+  }
+
+  // Restore JSON
+  if (method === 'POST' && pathname === '/api/restore') {
+    if (!requireAdmin(req, res)) return;
+    const body = await readJsonBody(req);
+    const keepPin = db.settings.adminPinHash;
+    const restored = normalizeDb(body);
+    restored.settings.adminPinHash = keepPin;
+    db = restored;
+    saveDb();
+    broadcastUpdate('restore');
+    return sendJson(res, 200, publicState(req));
+  }
+
+  return sendJson(res, 404, { error: 'Không tìm thấy API endpoint.' });
+}
+
+loadDb();
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+    if (url.pathname.startsWith('/api/')) {
+      await handleApi(req, res, url);
+    } else {
+      serveStatic(decodeURIComponent(url.pathname), res);
+    }
+  } catch (err) {
+    console.error('Request error:', err);
+    const status = err.status || 500;
+    if (!res.headersSent) {
+      sendJson(res, status, { error: err.message || 'Lỗi máy chủ nội bộ.' });
+    }
+  }
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(`Fleet Booking server running at http://localhost:${PORT}`);
+  console.log(`Data file: ${DATA_FILE}`);
+});

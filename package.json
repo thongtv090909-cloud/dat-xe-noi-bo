@@ -1,0 +1,14 @@
+{
+  "name": "fleet-booking-online",
+  "version": "1.0.0",
+  "description": "Ứng dụng web đặt xe & thiết bị nội bộ dùng chung trực tuyến, đồng bộ thời gian thực (zero-dependency Node.js)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "license": "MIT"
+}

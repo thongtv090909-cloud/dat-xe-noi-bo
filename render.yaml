@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: dat-xe-noi-bo
+    runtime: node
+    plan: free
+    buildCommand: "echo 'Zero-dependency Node app'"
+    startCommand: "node server.js"
+    healthCheckPath: "/api/health"
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TZ_NAME
+        value: Asia/Ho_Chi_Minh
