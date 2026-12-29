@@ -144,38 +144,100 @@
         <div class="card-head">
           <div>
             <h2>Thêm xe / thiết bị mới</h2>
-            <p class="muted">Hệ thống tự động gán đơn vị <strong>km</strong> cho ô tô/xe tải và <strong>giờ</strong> cho thiết bị nâng hạ</p>
+            <p class="muted">Hỗ trợ đầy đủ loại xe, tải trọng, số chỗ, định mức &amp; giá nhiên liệu tham chiếu</p>
           </div>
         </div>
         <form id="addVehForm" onsubmit="handleAddVehicle(event)" class="form-grid-3">
           <div class="field">
             <label for="vPlate">Biển số / Mã <span class="req">*</span></label>
-            <input id="vPlate" required maxlength="32" placeholder="VD: 51A-123.45 hoặc NÂNG-02">
+            <input id="vPlate" required maxlength="32" placeholder="VD: 72B-03358 hoặc NÂNG-02">
           </div>
           <div class="field">
-            <label for="vName">Tên xe / Thiết bị <span class="req">*</span></label>
-            <input id="vName" required maxlength="80" placeholder="VD: Toyota Innova / Xe nâng 2.5T">
+            <label for="vName">Tên xe / Model <span class="req">*</span></label>
+            <input id="vName" required maxlength="120" placeholder="VD: Xe cẩu thùng 15 tấn - Heavy Truck Crane">
+          </div>
+          <div class="field">
+            <label for="vYear">Năm sản xuất</label>
+            <input id="vYear" type="number" min="1980" max="2035" placeholder="VD: 2024">
+          </div>
+
+          <div class="field">
+            <label for="vSubType">Loại xe / Thiết bị chi tiết</label>
+            <select id="vSubType" onchange="onSubTypeChange('v')"></select>
+          </div>
+          <div class="field hidden" id="vCustomSubTypeWrap">
+            <label for="vCustomSubType">Nhập loại xe mới <span class="req">*</span></label>
+            <input id="vCustomSubType" maxlength="80" placeholder="VD: Xe hút hầm cầu, Xe trộn bê tông...">
           </div>
           <div class="field">
             <label for="vKind">Phân nhóm</label>
-            <select id="vKind" onchange="syncVehicleUnitLabel()">
+            <select id="vKind">
               <option value="passenger">Chở người</option>
               <option value="cargo">Vận tải hàng</option>
-              <option value="equipment">Thiết bị nâng hạ</option>
+              <option value="equipment">Thiết bị nâng hạ &amp; xây dựng</option>
+              <option value="other">Khác</option>
             </select>
           </div>
           <div class="field">
-            <label for="vDriver">Số chỗ / Tài xế phụ trách</label>
-            <input id="vDriver" maxlength="80" placeholder="VD: 7 chỗ · Nguyễn Văn A">
+            <label for="vStatus">Trạng thái</label>
+            <select id="vStatus">
+              <option value="available">Sẵn sàng</option>
+              <option value="in_use">Đang sử dụng</option>
+              <option value="maintenance">Bảo dưỡng</option>
+              <option value="inactive">Ngưng hoạt động</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="vCapacity">Sức chở / Tải trọng</label>
+            <input id="vCapacity" maxlength="40" placeholder="VD: 15T, 2.5T, 500kg">
+          </div>
+          <div class="field">
+            <label for="vSeats">Số chỗ / người vận hành</label>
+            <input id="vSeats" maxlength="40" placeholder="VD: 1 chỗ / người vận hành">
+          </div>
+          <div class="field">
+            <label for="vDriver">Tài xế / người vận hành</label>
+            <input id="vDriver" maxlength="80" placeholder="VD: Nguyễn Đức Toản">
+          </div>
+
+          <div class="field">
+            <label for="vFuelType">Nhiên liệu / Nguồn năng lượng</label>
+            <select id="vFuelType" onchange="syncFuelRateLabel('v')">
+              <option value="">— Chọn nhiên liệu —</option>
+              <option value="Dầu (Diesel)">Dầu (Diesel)</option>
+              <option value="Xăng">Xăng</option>
+              <option value="Điện">Điện</option>
+              <option value="Gas (LPG)">Gas (LPG)</option>
+              <option value="Hybrid">Hybrid</option>
+              <option value="Khác">Khác</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="vFuelRate">Định mức tiêu hao (<span id="vFuelRateUnit">lít/100km</span>)</label>
+            <input id="vFuelRate" type="number" min="0" step="0.1" placeholder="VD: 43">
+          </div>
+          <div class="field">
+            <label for="vFuelPrice">Giá nhiên liệu / điện tham chiếu (VNĐ/lít hoặc kWh)</label>
+            <input id="vFuelPrice" type="number" min="0" step="50" placeholder="VD: 22350">
+          </div>
+
+          <div class="field">
+            <label for="vUnit">Đơn vị đo đồng hồ</label>
+            <select id="vUnit" onchange="syncFuelRateLabel('v')">
+              <option value="km">km</option>
+              <option value="giờ">giờ</option>
+            </select>
           </div>
           <div class="field">
             <label for="vKm">Chỉ số hiện tại (<span id="vUnitLabel">km</span>)</label>
             <input id="vKm" type="number" min="0" step="0.1" value="0">
           </div>
           <div class="field">
-            <label for="vNote">Ghi chú</label>
-            <input id="vNote" maxlength="240" placeholder="VD: Hạn đăng kiểm, vị trí đậu...">
+            <label for="vNote">Ghi chú xe (tùy chọn)</label>
+            <input id="vNote" maxlength="300" placeholder="Tình trạng, hạn đăng kiểm/bảo hiểm, phụ kiện kèm theo...">
           </div>
+
           <div class="form-actions-full">
             <button id="btnSaveVeh" class="btn btn-blue" type="submit">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -188,17 +250,19 @@
       <div class="toolbar">
         <div class="search-box">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input id="vehSearch" type="search" placeholder="Tìm theo biển số, tên xe, tài xế..." oninput="renderVehicles()">
+          <input id="vehSearch" type="search" placeholder="Tìm theo biển số, loại xe, tài xế, tải trọng..." oninput="renderVehicles()">
         </div>
         <select id="vehFilterKind" class="filter-select" onchange="renderVehicles()">
           <option value="all">Tất cả nhóm</option>
           <option value="passenger">Chở người</option>
           <option value="cargo">Vận tải hàng</option>
-          <option value="equipment">Thiết bị nâng hạ</option>
+          <option value="equipment">Thiết bị nâng hạ &amp; xây dựng</option>
+          <option value="other">Khác</option>
         </select>
         <select id="vehFilterStatus" class="filter-select" onchange="renderVehicles()">
           <option value="all">Tất cả trạng thái</option>
           <option value="available">Sẵn sàng</option>
+          <option value="in_use">Đang sử dụng</option>
           <option value="maintenance">Bảo dưỡng</option>
           <option value="inactive">Ngưng hoạt động</option>
         </select>
@@ -212,8 +276,8 @@
       <div class="card booking-card">
         <div class="card-head">
           <div>
-            <h2>Đăng ký chuyến đi / mượn thiết bị</h2>
-            <p class="muted">Hệ thống kiểm tra trùng lịch tức thì trên máy chủ để đảm bảo không đặt chồng chéo</p>
+            <h2>Đăng ký chuyến đi / điều chuyển dài ngày</h2>
+            <p class="muted">Chọn ngày đi &amp; ngày về khác nhau để giữ xe liên tục — người khác không thể đặt trùng trong suốt thời gian đó</p>
           </div>
         </div>
 
@@ -232,47 +296,69 @@
               <input id="bPhone" type="tel" maxlength="30" placeholder="VD: 0909 123 456">
             </div>
             <div class="field">
-              <label for="bDate">Ngày đi <span class="req">*</span></label>
-              <input id="bDate" type="date" required oninput="updateBookingAvailabilityHint()">
-            </div>
-            <div class="field">
-              <label for="bStart">Giờ đi <span class="req">*</span></label>
-              <input id="bStart" type="time" value="08:00" required oninput="updateBookingAvailabilityHint()">
-            </div>
-            <div class="field">
-              <label for="bEnd">Giờ về dự kiến <span class="req">*</span></label>
-              <input id="bEnd" type="time" value="17:00" required oninput="updateBookingAvailabilityHint()">
-            </div>
-            <div class="field">
               <label for="bVeh">Chọn xe / thiết bị</label>
               <select id="bVeh" onchange="updateBookingAvailabilityHint()">
                 <option value="auto">Tự động chọn xe rảnh (ít km/giờ nhất)</option>
               </select>
             </div>
-            <div class="field" id="preferredKindField">
-              <label for="bPreferredKind">Ưu tiên nhóm (khi chọn tự động)</label>
-              <select id="bPreferredKind" onchange="updateBookingAvailabilityHint()">
-                <option value="">Bất kỳ nhóm nào còn rảnh</option>
-                <option value="passenger">Chở người</option>
-                <option value="cargo">Vận tải hàng</option>
-                <option value="equipment">Thiết bị nâng hạ</option>
-              </select>
+          </div>
+
+          <div class="range-box">
+            <div class="range-box-head">
+              <span class="range-title">Thời gian sử dụng / điều chuyển</span>
+              <div class="quick-dur-group" role="group" aria-label="Chọn nhanh thời lượng">
+                <button class="chip-btn" type="button" onclick="applyQuickDuration(1)">Trong ngày</button>
+                <button class="chip-btn" type="button" onclick="applyQuickDuration(3)">3 ngày</button>
+                <button class="chip-btn" type="button" onclick="applyQuickDuration(7)">7 ngày</button>
+                <button class="chip-btn" type="button" onclick="applyQuickDuration(14)">14 ngày</button>
+                <button class="chip-btn" type="button" onclick="applyQuickDuration(30)">30 ngày</button>
+              </div>
             </div>
+            <div class="form-grid-2">
+              <div class="field">
+                <label for="bDate">Ngày đi <span class="req">*</span></label>
+                <input id="bDate" type="date" required oninput="onBookingStartDateChange()">
+              </div>
+              <div class="field">
+                <label for="bStart">Giờ đi <span class="req">*</span></label>
+                <input id="bStart" type="time" value="08:00" required oninput="updateBookingAvailabilityHint()">
+              </div>
+              <div class="field">
+                <label for="bEndDate">Ngày về dự kiến <span class="req">*</span></label>
+                <input id="bEndDate" type="date" required oninput="updateBookingAvailabilityHint()">
+              </div>
+              <div class="field">
+                <label for="bEnd">Giờ về dự kiến <span class="req">*</span></label>
+                <input id="bEnd" type="time" value="17:00" required oninput="updateBookingAvailabilityHint()">
+              </div>
+            </div>
+            <div id="durationSummary" class="duration-summary"></div>
+          </div>
+
+          <div class="field" id="preferredKindField">
+            <label for="bPreferredKind">Ưu tiên nhóm (khi chọn tự động)</label>
+            <select id="bPreferredKind" onchange="updateBookingAvailabilityHint()">
+              <option value="">Bất kỳ nhóm nào còn rảnh</option>
+              <option value="passenger">Chở người</option>
+              <option value="cargo">Vận tải hàng</option>
+              <option value="equipment">Thiết bị nâng hạ &amp; xây dựng</option>
+              <option value="other">Khác</option>
+            </select>
           </div>
 
           <div id="availabilityBanner" class="hint-banner hidden" role="status"></div>
 
           <div class="field">
-            <label for="bDest">Nơi đến / Khu vực sử dụng <span class="req">*</span></label>
-            <input id="bDest" required maxlength="160" placeholder="VD: KCN Long Hậu, Sân bay Tân Sơn Nhất, Kho B...">
+            <label for="bDest">Nơi đến / Công trình / Khu vực sử dụng <span class="req">*</span></label>
+            <input id="bDest" required maxlength="160" placeholder="VD: KCN Long Hậu, Công trình Vũng Tàu, Kho B...">
           </div>
           <div class="field">
             <label for="bPurpose">Nội dung công việc <span class="req">*</span></label>
-            <textarea id="bPurpose" rows="2" required maxlength="300" placeholder="Mô tả ngắn gọn mục đích chuyến đi hoặc công việc..."></textarea>
+            <textarea id="bPurpose" rows="2" required maxlength="300" placeholder="Mô tả ngắn gọn mục đích chuyến đi hoặc thời gian điều chuyển..."></textarea>
           </div>
           <div class="field">
             <label for="bNote">Ghi chú thêm (nếu có)</label>
-            <input id="bNote" maxlength="240" placeholder="VD: Cần tài xế, mang theo xe đẩy...">
+            <input id="bNote" maxlength="240" placeholder="VD: Điều chuyển liên tục phục vụ dự án, cần tài xế...">
           </div>
 
           <div class="form-actions-right">
@@ -402,9 +488,9 @@
   <!-- EDIT VEHICLE MODAL -->
   <div id="editVehModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="editVehModalTitle">
     <div class="modal-backdrop" onclick="closeModal('editVehModal')"></div>
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-dialog-wide">
       <div class="modal-head">
-        <h3 id="editVehModalTitle">Chỉnh sửa xe / thiết bị</h3>
+        <h3 id="editVehModalTitle">Chỉnh sửa thông tin xe / thiết bị</h3>
         <button class="icon-btn" type="button" onclick="closeModal('editVehModal')" aria-label="Đóng">✕</button>
       </div>
       <form onsubmit="submitEditVehicle(event)">
@@ -415,43 +501,96 @@
             <input id="evPlate" required maxlength="32">
           </div>
           <div class="field">
-            <label for="evName">Tên xe / Thiết bị <span class="req">*</span></label>
-            <input id="evName" required maxlength="80">
+            <label for="evYear">Năm sản xuất</label>
+            <input id="evYear" type="number" min="1980" max="2035" placeholder="VD: 2024">
+          </div>
+        </div>
+        <div class="field">
+          <label for="evName">Tên xe / Model <span class="req">*</span></label>
+          <input id="evName" required maxlength="120">
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="evSubType">Loại xe / Thiết bị chi tiết</label>
+            <select id="evSubType" onchange="onSubTypeChange('ev')"></select>
           </div>
           <div class="field">
             <label for="evKind">Phân nhóm</label>
             <select id="evKind">
               <option value="passenger">Chở người</option>
               <option value="cargo">Vận tải hàng</option>
-              <option value="equipment">Thiết bị nâng hạ</option>
+              <option value="equipment">Thiết bị nâng hạ &amp; xây dựng</option>
+              <option value="other">Khác</option>
             </select>
+          </div>
+        </div>
+        <div class="field hidden" id="evCustomSubTypeWrap">
+          <label for="evCustomSubType">Nhập loại xe mới <span class="req">*</span></label>
+          <input id="evCustomSubType" maxlength="80" placeholder="VD: Xe trộn bê tông...">
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="evCapacity">Sức chở / Tải trọng</label>
+            <input id="evCapacity" maxlength="40" placeholder="VD: 15T">
+          </div>
+          <div class="field">
+            <label for="evSeats">Số chỗ / người vận hành</label>
+            <input id="evSeats" maxlength="40" placeholder="VD: 1 chỗ / người vận hành">
+          </div>
+          <div class="field">
+            <label for="evFuelType">Nhiên liệu</label>
+            <select id="evFuelType" onchange="syncFuelRateLabel('ev')">
+              <option value="">— Chọn nhiên liệu —</option>
+              <option value="Dầu (Diesel)">Dầu (Diesel)</option>
+              <option value="Xăng">Xăng</option>
+              <option value="Điện">Điện</option>
+              <option value="Gas (LPG)">Gas (LPG)</option>
+              <option value="Hybrid">Hybrid</option>
+              <option value="Khác">Khác</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="evFuelRate">Định mức (<span id="evFuelRateUnit">lít/100km</span>)</label>
+            <input id="evFuelRate" type="number" min="0" step="0.1">
+          </div>
+          <div class="field">
+            <label for="evDriver">Tài xế / vận hành</label>
+            <input id="evDriver" maxlength="80">
           </div>
           <div class="field">
             <label for="evStatus">Trạng thái</label>
             <select id="evStatus">
               <option value="available">Sẵn sàng</option>
+              <option value="in_use">Đang sử dụng</option>
               <option value="maintenance">Bảo dưỡng</option>
               <option value="inactive">Ngưng hoạt động</option>
             </select>
           </div>
           <div class="field">
-            <label for="evDriver">Số chỗ / Tài xế</label>
-            <input id="evDriver" maxlength="80">
+            <label for="evUnit">Đơn vị đo</label>
+            <select id="evUnit" onchange="syncFuelRateLabel('ev')">
+              <option value="km">km</option>
+              <option value="giờ">giờ</option>
+            </select>
           </div>
           <div class="field">
-            <label for="evKm">Chỉ số hiện tại (km / giờ)</label>
+            <label for="evKm">Chỉ số hiện tại (<span id="evUnitLabel">km</span>)</label>
             <input id="evKm" type="number" min="0" step="0.1" required>
           </div>
         </div>
         <div class="field">
-          <label for="evNote">Ghi chú</label>
-          <input id="evNote" maxlength="240">
+          <label for="evFuelPrice">Giá nhiên liệu / điện tham chiếu (VNĐ mỗi lít hoặc mỗi kWh)</label>
+          <input id="evFuelPrice" type="number" min="0" step="50" placeholder="VD: 22350">
+        </div>
+        <div class="field">
+          <label for="evNote">Ghi chú xe (tuỳ chọn)</label>
+          <textarea id="evNote" rows="2" maxlength="300" placeholder="Tình trạng, hạn đăng kiểm/bảo hiểm, phụ kiện kèm theo..."></textarea>
         </div>
         <div class="modal-actions modal-actions-split">
           <button class="btn btn-danger-soft" type="button" onclick="confirmDeleteVehicle()">Xóa xe</button>
           <div class="modal-actions-right">
             <button class="btn btn-outline" type="button" onclick="closeModal('editVehModal')">Đóng</button>
-            <button class="btn btn-blue" type="submit">Lưu thay đổi</button>
+            <button class="btn btn-primary" type="submit">✓ Lưu thay đổi</button>
           </div>
         </div>
       </form>

@@ -1190,6 +1190,138 @@ tbody tr:hover {
   border: 1px solid #fcd34d;
 }
 
+/* Vehicle card rich specs */
+.veh-sub-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.veh-spec-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 12px;
+  background: var(--surface-soft);
+  border-radius: 10px;
+  font-size: 12.8px;
+  color: var(--ink-2);
+}
+
+.veh-spec-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  line-height: 1.4;
+}
+
+.veh-spec-row strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.veh-busy-note {
+  background: var(--blue-soft);
+  color: #1e40af;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  padding: 6px 9px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.veh-actions-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+}
+
+.veh-actions-grid .btn-grow {
+  flex: 1 1 auto;
+}
+
+.btn-trash {
+  padding: 6px 9px;
+  min-width: 34px;
+}
+
+/* Multi-day booking range box */
+.range-box {
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 13px 14px;
+  margin: 10px 0 12px;
+}
+
+.range-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.range-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.quick-dur-group {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.chip-btn {
+  border: 1px solid var(--line-strong);
+  background: #fff;
+  color: var(--ink-2);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.chip-btn:hover {
+  border-color: var(--blue);
+  color: var(--blue);
+  background: var(--blue-soft);
+}
+
+.duration-summary {
+  margin-top: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--teal-dark);
+}
+
+.duration-summary.multi-day {
+  color: var(--blue);
+}
+
+.badge-long {
+  background: #ede9fe;
+  color: #5b21b6;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-weight: 700;
+  display: inline-block;
+  margin-top: 3px;
+}
+
 /* Responsive */
 @media (max-width: 960px) {
   .stats-grid {

@@ -113,9 +113,25 @@ const MIME_TYPES = {
   '.woff2': 'font/woff2',
 };
 
-const VALID_KINDS = new Set(['passenger', 'cargo', 'equipment']);
-const VALID_VEHICLE_STATUS = new Set(['available', 'maintenance', 'inactive']);
+const VALID_KINDS = new Set(['passenger', 'cargo', 'equipment', 'other']);
+const VALID_VEHICLE_STATUS = new Set(['available', 'in_use', 'maintenance', 'inactive']);
 const VALID_BOOKING_STATUS = new Set(['pending', 'approved', 'completed', 'cancelled']);
+
+function vehicleStatusLabel(status) {
+  if (status === 'in_use') return 'đang sử dụng / điều chuyển';
+  if (status === 'maintenance') return 'đang bảo dưỡng';
+  if (status === 'inactive') return 'ngưng hoạt động';
+  return 'sẵn sàng';
+}
+
+function estimateFuelCost(vehicle, run) {
+  if (!vehicle || !run || run <= 0) return 0;
+  const rate = Number(vehicle.fuelRate) || 0;
+  const price = Number(vehicle.fuelPrice) || 0;
+  if (rate <= 0 || price <= 0) return 0;
+  const unitsUsed = vehicle.unit === 'giờ' ? run * rate : (run * rate) / 100;
+  return Math.round(unitsUsed * price);
+}
 
 function todayVN() {
   return new Intl.DateTimeFormat('en-CA', {
@@ -294,32 +310,45 @@ function normalizeDb(raw) {
       plate: String(v.plate || '').trim(),
       name: String(v.name || '').trim(),
       kind: VALID_KINDS.has(v.kind) ? v.kind : 'passenger',
+      subType: String(v.subType || '').trim(),
+      year: String(v.year || '').trim(),
+      capacity: String(v.capacity || '').trim(),
+      seats: String(v.seats || '').trim(),
+      fuelType: String(v.fuelType || '').trim(),
+      fuelRate: Math.max(0, Number(v.fuelRate) || 0),
+      fuelPrice: Math.max(0, Number(v.fuelPrice) || 0),
       driver: String(v.driver || '').trim(),
-      unit: v.unit === 'giờ' || v.kind === 'equipment' ? 'giờ' : 'km',
+      unit: v.unit === 'giờ' ? 'giờ' : v.unit === 'km' ? 'km' : (v.kind === 'equipment' ? 'giờ' : 'km'),
       km: Math.max(0, Number(v.km) || 0),
       status: VALID_VEHICLE_STATUS.has(v.status) ? v.status : 'available',
       note: String(v.note || '').trim(),
     })),
-    bookings: bookings.map((b) => ({
-      id: Number(b.id),
-      person: String(b.person || '').trim(),
-      dept: String(b.dept || '').trim(),
-      phone: String(b.phone || '').trim(),
-      vid: Number(b.vid),
-      date: String(b.date || todayVN()),
-      start: String(b.start || '08:00'),
-      end: String(b.end || '17:00'),
-      dest: String(b.dest || '').trim(),
-      purpose: String(b.purpose || '').trim(),
-      status: VALID_BOOKING_STATUS.has(b.status) ? b.status : 'pending',
-      note: String(b.note || '').trim(),
-      createdAt: b.createdAt || new Date().toISOString(),
-      updatedAt: b.updatedAt || new Date().toISOString(),
-    })),
+    bookings: bookings.map((b) => {
+      const startDate = String(b.date || todayVN());
+      const endDate = b.endDate && isValidDateStr(b.endDate) && b.endDate >= startDate ? b.endDate : startDate;
+      return {
+        id: Number(b.id),
+        person: String(b.person || '').trim(),
+        dept: String(b.dept || '').trim(),
+        phone: String(b.phone || '').trim(),
+        vid: Number(b.vid),
+        date: startDate,
+        endDate,
+        start: String(b.start || '08:00'),
+        end: String(b.end || '17:00'),
+        dest: String(b.dest || '').trim(),
+        purpose: String(b.purpose || '').trim(),
+        status: VALID_BOOKING_STATUS.has(b.status) ? b.status : 'pending',
+        note: String(b.note || '').trim(),
+        createdAt: b.createdAt || new Date().toISOString(),
+        updatedAt: b.updatedAt || new Date().toISOString(),
+      };
+    }),
     logs: logs.map((l) => ({
       id: Number(l.id || Date.now()),
       bookingId: l.bookingId ?? null,
       date: String(l.date || todayVN()),
+      endDate: String(l.endDate || l.date || todayVN()),
       vid: l.vid != null ? Number(l.vid) : null,
       plate: String(l.plate || '').trim(),
       name: String(l.name || '').trim(),
@@ -331,6 +360,7 @@ function normalizeDb(raw) {
       startKm: Number(l.startKm) || 0,
       endKm: Number(l.endKm) || 0,
       run: Math.max(0, Number(l.run) || 0),
+      fuelCost: Math.max(0, Number(l.fuelCost) || 0),
       note: String(l.note || '').trim(),
       completedAt: l.completedAt || new Date().toISOString(),
     })),
@@ -533,12 +563,22 @@ setInterval(() => {
   }
 }, 25000).unref();
 
-function hasOverlap(vid, date, start, end, excludeBookingId = null) {
+function formatRangeVN(startDate, startTime, endDate, endTime) {
+  const s = `${startDate} ${startTime}`;
+  const e = endDate && endDate !== startDate ? `${endDate} ${endTime}` : endTime;
+  return `${s} – ${e}`;
+}
+
+function hasOverlap(vid, startDate, startTime, endDate, endTime, excludeBookingId = null) {
+  const reqStart = `${startDate}T${startTime}`;
+  const reqEnd = `${endDate || startDate}T${endTime}`;
   return db.bookings.some((b) => {
     if (excludeBookingId != null && b.id === excludeBookingId) return false;
-    if (b.vid !== vid || b.date !== date) return false;
+    if (b.vid !== vid) return false;
     if (b.status === 'cancelled' || b.status === 'completed') return false;
-    return start < b.end && end > b.start;
+    const bStart = `${b.date}T${b.start}`;
+    const bEnd = `${b.endDate || b.date}T${b.end}`;
+    return reqStart < bEnd && reqEnd > bStart;
   });
 }
 
@@ -611,7 +651,8 @@ function csvCell(val) {
 
 function handleExportCsv(res) {
   const headers = [
-    'Ngày',
+    'Ngày đi',
+    'Ngày về',
     'Biển số / Mã',
     'Tên xe / Thiết bị',
     'Đơn vị',
@@ -622,12 +663,14 @@ function handleExportCsv(res) {
     'Chỉ số đầu',
     'Chỉ số cuối',
     'Quãng chạy / Giờ chạy',
+    'Chi phí NL ước tính (VNĐ)',
     'Ghi chú',
   ];
   const rows = [
     headers,
     ...db.logs.map((l) => [
       l.date,
+      l.endDate || l.date,
       l.plate,
       l.name,
       l.unit || 'km',
@@ -638,6 +681,7 @@ function handleExportCsv(res) {
       l.startKm,
       l.endKm,
       l.run,
+      l.fuelCost || 0,
       l.note || '',
     ]),
   ];
@@ -769,12 +813,20 @@ async function handleApi(req, res, url) {
     if (!requireAdmin(req, res)) return;
     const body = await readJsonBody(req);
     const plate = String(body.plate || '').trim().toUpperCase().slice(0, 32);
-    const name = String(body.name || '').trim().slice(0, 80);
+    const name = String(body.name || '').trim().slice(0, 120);
     const kind = VALID_KINDS.has(body.kind) ? body.kind : 'passenger';
+    const subType = String(body.subType || '').trim().slice(0, 80);
+    const year = String(body.year || '').trim().slice(0, 10);
+    const capacity = String(body.capacity || '').trim().slice(0, 40);
+    const seats = String(body.seats || '').trim().slice(0, 40);
+    const fuelType = String(body.fuelType || '').trim().slice(0, 40);
+    const fuelRate = Math.max(0, Number(body.fuelRate) || 0);
+    const fuelPrice = Math.max(0, Number(body.fuelPrice) || 0);
     const driver = String(body.driver || '').trim().slice(0, 80);
+    const unit = body.unit === 'giờ' ? 'giờ' : body.unit === 'km' ? 'km' : unitForKind(kind);
     const km = Math.max(0, Number(body.km) || 0);
     const status = VALID_VEHICLE_STATUS.has(body.status) ? body.status : 'available';
-    const note = String(body.note || '').trim().slice(0, 240);
+    const note = String(body.note || '').trim().slice(0, 300);
 
     if (!plate || !name) {
       return sendJson(res, 400, { error: 'Vui lòng nhập đầy đủ biển số/mã và tên xe/thiết bị.' });
@@ -788,8 +840,15 @@ async function handleApi(req, res, url) {
       plate,
       name,
       kind,
+      subType,
+      year,
+      capacity,
+      seats,
+      fuelType,
+      fuelRate,
+      fuelPrice,
       driver,
-      unit: unitForKind(kind),
+      unit,
       km,
       status,
       note,
@@ -818,13 +877,32 @@ async function handleApi(req, res, url) {
       v.plate = plate;
     }
     if (body.name !== undefined) {
-      const name = String(body.name).trim().slice(0, 80);
+      const name = String(body.name).trim().slice(0, 120);
       if (!name) return sendJson(res, 400, { error: 'Tên xe / thiết bị không được để trống.' });
       v.name = name;
     }
     if (body.kind !== undefined && VALID_KINDS.has(body.kind)) {
       v.kind = body.kind;
+    }
+    if (body.unit === 'giờ' || body.unit === 'km') {
+      v.unit = body.unit;
+    } else if (body.kind !== undefined && !v.unit) {
       v.unit = unitForKind(body.kind);
+    }
+    if (body.subType !== undefined) v.subType = String(body.subType).trim().slice(0, 80);
+    if (body.year !== undefined) v.year = String(body.year).trim().slice(0, 10);
+    if (body.capacity !== undefined) v.capacity = String(body.capacity).trim().slice(0, 40);
+    if (body.seats !== undefined) v.seats = String(body.seats).trim().slice(0, 40);
+    if (body.fuelType !== undefined) v.fuelType = String(body.fuelType).trim().slice(0, 40);
+    if (body.fuelRate !== undefined) {
+      const fr = Number(body.fuelRate);
+      if (!Number.isFinite(fr) || fr < 0) return sendJson(res, 400, { error: 'Định mức nhiên liệu không hợp lệ.' });
+      v.fuelRate = fr;
+    }
+    if (body.fuelPrice !== undefined) {
+      const fp = Number(body.fuelPrice);
+      if (!Number.isFinite(fp) || fp < 0) return sendJson(res, 400, { error: 'Giá nhiên liệu tham chiếu không hợp lệ.' });
+      v.fuelPrice = fp;
     }
     if (body.driver !== undefined) v.driver = String(body.driver).trim().slice(0, 80);
     if (body.km !== undefined) {
@@ -837,7 +915,7 @@ async function handleApi(req, res, url) {
     if (body.status !== undefined && VALID_VEHICLE_STATUS.has(body.status)) {
       v.status = body.status;
     }
-    if (body.note !== undefined) v.note = String(body.note).trim().slice(0, 240);
+    if (body.note !== undefined) v.note = String(body.note).trim().slice(0, 300);
 
     await saveDb();
     broadcastUpdate('vehicles');
@@ -873,6 +951,7 @@ async function handleApi(req, res, url) {
     const dept = String(body.dept || '').trim().slice(0, 80);
     const phone = String(body.phone || '').trim().slice(0, 30);
     const date = String(body.date || '').trim();
+    const endDate = String(body.endDate || date).trim() || date;
     const start = String(body.start || '').trim();
     const end = String(body.end || '').trim();
     const dest = String(body.dest || '').trim().slice(0, 160);
@@ -884,11 +963,17 @@ async function handleApi(req, res, url) {
     if (!person || !dest || !purpose) {
       return sendJson(res, 400, { error: 'Vui lòng nhập đầy đủ người đặt, nơi đến và nội dung công việc.' });
     }
-    if (!isValidDateStr(date)) {
-      return sendJson(res, 400, { error: 'Ngày đi không hợp lệ.' });
+    if (!isValidDateStr(date) || !isValidDateStr(endDate)) {
+      return sendJson(res, 400, { error: 'Ngày đi hoặc ngày về không hợp lệ.' });
     }
-    if (!isValidTimeStr(start) || !isValidTimeStr(end) || end <= start) {
-      return sendJson(res, 400, { error: 'Giờ về phải sau giờ đi.' });
+    if (endDate < date) {
+      return sendJson(res, 400, { error: 'Ngày về phải bằng hoặc sau ngày đi.' });
+    }
+    if (!isValidTimeStr(start) || !isValidTimeStr(end)) {
+      return sendJson(res, 400, { error: 'Giờ đi hoặc giờ về không hợp lệ.' });
+    }
+    if (`${endDate}T${end}` <= `${date}T${start}`) {
+      return sendJson(res, 400, { error: 'Thời gian về phải sau thời gian đi.' });
     }
 
     let vehicle = null;
@@ -896,13 +981,13 @@ async function handleApi(req, res, url) {
       const candidates = db.vehicles
         .filter((v) => v.status === 'available')
         .filter((v) => !preferredKind || v.kind === preferredKind)
-        .filter((v) => !hasOverlap(v.id, date, start, end))
+        .filter((v) => !hasOverlap(v.id, date, start, endDate, end))
         .sort((a, b) => a.km - b.km);
       vehicle = candidates[0] || null;
       if (!vehicle) {
         const msg = preferredKind
-          ? 'Không còn xe/thiết bị rảnh thuộc nhóm đã chọn trong khung giờ này.'
-          : 'Tất cả xe/thiết bị đều bận hoặc bảo dưỡng trong khung giờ này.';
+          ? 'Không còn xe/thiết bị rảnh thuộc nhóm đã chọn trong khoảng thời gian này.'
+          : 'Tất cả xe/thiết bị đều bận, đang điều chuyển hoặc bảo dưỡng trong khoảng thời gian này.';
         return sendJson(res, 409, { error: msg });
       }
     } else {
@@ -910,11 +995,11 @@ async function handleApi(req, res, url) {
       vehicle = db.vehicles.find((v) => v.id === vid) || null;
       if (!vehicle) return sendJson(res, 404, { error: 'Xe / thiết bị được chọn không tồn tại.' });
       if (vehicle.status !== 'available') {
-        return sendJson(res, 409, { error: `${vehicle.plate} hiện đang tạm dừng / bảo dưỡng.` });
+        return sendJson(res, 409, { error: `${vehicle.plate} hiện ${vehicleStatusLabel(vehicle.status)}.` });
       }
-      if (hasOverlap(vehicle.id, date, start, end)) {
+      if (hasOverlap(vehicle.id, date, start, endDate, end)) {
         return sendJson(res, 409, {
-          error: `${vehicle.plate} đã bị trùng lịch trong khung giờ ${start}–${end} ngày ${date}.`,
+          error: `${vehicle.plate} đã bị trùng lịch trong khoảng ${formatRangeVN(date, start, endDate, end)}.`,
         });
       }
     }
@@ -927,6 +1012,7 @@ async function handleApi(req, res, url) {
       phone,
       vid: vehicle.id,
       date,
+      endDate,
       start,
       end,
       dest,
@@ -957,14 +1043,15 @@ async function handleApi(req, res, url) {
     }
 
     const v = db.vehicles.find((x) => x.id === b.vid);
+    const bEndDate = b.endDate || b.date;
 
     if ((nextStatus === 'approved' || nextStatus === 'pending') && v) {
       if (v.status !== 'available' && b.status === 'cancelled') {
-        return sendJson(res, 409, { error: `${v.plate} đang bảo dưỡng / ngưng hoạt động.` });
+        return sendJson(res, 409, { error: `${v.plate} hiện ${vehicleStatusLabel(v.status)}.` });
       }
-      if (hasOverlap(v.id, b.date, b.start, b.end, b.id)) {
+      if (hasOverlap(v.id, b.date, b.start, bEndDate, b.end, b.id)) {
         return sendJson(res, 409, {
-          error: `${v.plate} bị trùng lịch với chuyến khác trong khung giờ ${b.start}–${b.end}.`,
+          error: `${v.plate} bị trùng lịch với chuyến khác trong khoảng ${formatRangeVN(b.date, b.start, bEndDate, b.end)}.`,
         });
       }
     }
@@ -982,10 +1069,12 @@ async function handleApi(req, res, url) {
       }
       const note = String(body.note || '').trim().slice(0, 240);
       const run = Math.round((endKm - startKm) * 100) / 100;
+      const fuelCost = estimateFuelCost(v, run);
       db.logs.unshift({
         id: newId(),
         bookingId: b.id,
         date: b.date,
+        endDate: bEndDate,
         vid: v ? v.id : b.vid,
         plate: v ? v.plate : 'Đã xóa',
         name: v ? v.name : '',
@@ -997,6 +1086,7 @@ async function handleApi(req, res, url) {
         startKm,
         endKm,
         run,
+        fuelCost,
         note,
         completedAt: new Date().toISOString(),
       });
