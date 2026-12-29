@@ -233,6 +233,11 @@ function renderHeader() {
   } else {
     adminBtn.classList.add('hidden');
   }
+
+  const warnBanner = $('storageWarningBanner');
+  if (warnBanner) {
+    warnBanner.classList.toggle('hidden', !state.storage?.ephemeralWarning);
+  }
 }
 
 function renderDashboard() {
@@ -874,7 +879,32 @@ function openSettingsModal() {
   $('pinStatusHint').textContent = state.settings.hasPin
     ? 'Hiện đang BẬT khóa PIN quản trị.'
     : 'Hiện đang TẮT khóa PIN (mọi người đều có thể duyệt & sửa xe).';
+
+  const st = state.storage || { mode: 'file', persistent: true, ephemeralWarning: false, label: 'Đang kiểm tra...' };
+  const box = $('storageStatusBox');
+  const help = $('storageHelpText');
+  if (box && help) {
+    box.textContent = st.label || '';
+    box.className = 'storage-box ' + (st.ephemeralWarning ? 'storage-box-warn' : 'storage-box-ok');
+    help.textContent = st.ephemeralWarning
+      ? 'Vào Render → Environment → thêm FIREBASE_DB_URL (Firebase Realtime DB) hoặc cặp UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN (Upstash Redis miễn phí) để dữ liệu lưu vĩnh viễn.'
+      : 'Dữ liệu được giữ an toàn khi tải lại trang và dùng chung cho mọi thiết bị.';
+  }
+
   openModal('settingsModal');
+}
+
+async function clearAllBookingsAndLogs() {
+  if (!ensureAdminOrPrompt()) return;
+  if (!confirm('Xóa TOÀN BỘ lịch đặt và nhật ký (vẫn giữ nguyên danh sách xe và cài đặt)?')) return;
+  try {
+    state = await apiFetch('/api/clear-bookings', { method: 'POST' });
+    closeModal('settingsModal');
+    renderAll();
+    showToast('Đã xóa toàn bộ lịch đặt & nhật ký', 'success');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
 }
 
 async function submitSettings(ev) {

@@ -13,6 +13,48 @@ const DATA_FILE = process.env.DATA_FILE
   : path.join(__dirname, 'data', 'db.json');
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 const TIME_ZONE = process.env.TZ_NAME || 'Asia/Ho_Chi_Minh';
+const DB_KEY = (process.env.DB_KEY || 'fleet_booking_db_v1').replace(/[^a-zA-Z0-9_-]/g, '_');
+const SEED_SAMPLE = process.env.SEED_SAMPLE === 'true';
+
+const FIREBASE_DB_URL = (process.env.FIREBASE_DB_URL || '').trim().replace(/\/+$/, '');
+const FIREBASE_AUTH = (process.env.FIREBASE_AUTH || '').trim();
+const UPSTASH_URL = (process.env.UPSTASH_REDIS_REST_URL || '').trim().replace(/\/+$/, '');
+const UPSTASH_TOKEN = (process.env.UPSTASH_REDIS_REST_TOKEN || '').trim();
+
+const STORAGE_MODE = FIREBASE_DB_URL
+  ? 'firebase'
+  : UPSTASH_URL && UPSTASH_TOKEN
+    ? 'upstash'
+    : 'file';
+
+function getStorageInfo() {
+  if (STORAGE_MODE === 'firebase') {
+    return {
+      mode: 'firebase',
+      persistent: true,
+      ephemeralWarning: false,
+      label: 'Cloud (Firebase Realtime Database — lưu vĩnh viễn)',
+    };
+  }
+  if (STORAGE_MODE === 'upstash') {
+    return {
+      mode: 'upstash',
+      persistent: true,
+      ephemeralWarning: false,
+      label: 'Cloud (Upstash Redis — lưu vĩnh viễn)',
+    };
+  }
+  const customDisk = Boolean(process.env.DATA_FILE);
+  const onRenderEphemeral = Boolean(process.env.RENDER) && !customDisk;
+  return {
+    mode: 'file',
+    persistent: !onRenderEphemeral,
+    ephemeralWarning: onRenderEphemeral,
+    label: onRenderEphemeral
+      ? 'Lưu tạm trên ổ đĩa Render (sẽ bị reset khi máy chủ ngủ / redeploy)'
+      : `Lưu file cục bộ (${DATA_FILE})`,
+  };
+}
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -122,60 +164,64 @@ function createSampleDb() {
         note: 'Thùng kín giao hàng tuyến miền Nam',
       },
     ],
-    bookings: [
-      {
-        id: 1001,
-        person: 'Trần Minh Tuấn',
-        dept: 'Phòng Kỹ thuật',
-        phone: '0908 123 456',
-        vid: 1,
-        date: td,
-        start: '08:30',
-        end: '11:30',
-        dest: 'KCN Tân Bình, TP.HCM',
-        purpose: 'Kiểm tra thiết bị định kỳ tại xưởng đối tác',
-        status: 'approved',
-        note: '',
-        createdAt: now,
-        updatedAt: now,
-      },
-      {
-        id: 1002,
-        person: 'Nguyễn Thị Lan',
-        dept: 'Kho vận',
-        phone: '0912 456 789',
-        vid: 2,
-        date: tomorrow,
-        start: '13:30',
-        end: '16:30',
-        dest: 'Bãi nhập hàng cổng số 2',
-        purpose: 'Hạ container nguyên vật liệu lô T12',
-        status: 'pending',
-        note: '',
-        createdAt: now,
-        updatedAt: now,
-      },
-    ],
-    logs: [
-      {
-        id: 2001,
-        bookingId: null,
-        date: yesterday,
-        vid: 3,
-        plate: '51D-715.09',
-        name: 'Kia K250 (2.49T)',
-        unit: 'km',
-        person: 'Phạm Hoàng Nam',
-        dept: 'Phòng Kinh doanh',
-        dest: 'Kho Bình Dương',
-        purpose: 'Giao đơn hàng linh kiện đợt 4',
-        startKm: 54715,
-        endKm: 54780,
-        run: 65,
-        note: 'Giao đủ hàng, đúng giờ',
-        completedAt: now,
-      },
-    ],
+    bookings: SEED_SAMPLE
+      ? [
+          {
+            id: 1001,
+            person: 'Trần Minh Tuấn',
+            dept: 'Phòng Kỹ thuật',
+            phone: '0908 123 456',
+            vid: 1,
+            date: td,
+            start: '08:30',
+            end: '11:30',
+            dest: 'KCN Tân Bình, TP.HCM',
+            purpose: 'Kiểm tra thiết bị định kỳ tại xưởng đối tác',
+            status: 'approved',
+            note: '',
+            createdAt: now,
+            updatedAt: now,
+          },
+          {
+            id: 1002,
+            person: 'Nguyễn Thị Lan',
+            dept: 'Kho vận',
+            phone: '0912 456 789',
+            vid: 2,
+            date: tomorrow,
+            start: '13:30',
+            end: '16:30',
+            dest: 'Bãi nhập hàng cổng số 2',
+            purpose: 'Hạ container nguyên vật liệu lô T12',
+            status: 'pending',
+            note: '',
+            createdAt: now,
+            updatedAt: now,
+          },
+        ]
+      : [],
+    logs: SEED_SAMPLE
+      ? [
+          {
+            id: 2001,
+            bookingId: null,
+            date: yesterday,
+            vid: 3,
+            plate: '51D-715.09',
+            name: 'Kia K250 (2.49T)',
+            unit: 'km',
+            person: 'Phạm Hoàng Nam',
+            dept: 'Phòng Kinh doanh',
+            dest: 'Kho Bình Dương',
+            purpose: 'Giao đơn hàng linh kiện đợt 4',
+            startKm: 54715,
+            endKm: 54780,
+            run: 65,
+            note: 'Giao đủ hàng, đúng giờ',
+            completedAt: now,
+          },
+        ]
+      : [],
   };
 }
 
@@ -247,12 +293,110 @@ function normalizeDb(raw) {
 }
 
 let db = null;
+let writeQueue = Promise.resolve();
+let cloudLoadFailed = false;
 
-function loadDb() {
+function firebaseUrl() {
+  const base = `${FIREBASE_DB_URL}/${DB_KEY}.json`;
+  return FIREBASE_AUTH ? `${base}?auth=${encodeURIComponent(FIREBASE_AUTH)}` : base;
+}
+
+async function readRemoteDb() {
+  if (STORAGE_MODE === 'firebase') {
+    const res = await fetch(firebaseUrl(), { method: 'GET' });
+    if (!res.ok) {
+      throw new Error(`Firebase read failed (HTTP ${res.status})`);
+    }
+    const text = await res.text();
+    if (!text || text === 'null') return null;
+    return JSON.parse(text);
+  }
+  if (STORAGE_MODE === 'upstash') {
+    const res = await fetch(UPSTASH_URL, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${UPSTASH_TOKEN}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(['GET', DB_KEY]),
+    });
+    if (!res.ok) {
+      throw new Error(`Upstash read failed (HTTP ${res.status})`);
+    }
+    const json = await res.json();
+    if (json.error) throw new Error(`Upstash error: ${json.error}`);
+    if (!json.result) return null;
+    return JSON.parse(json.result);
+  }
+  return null;
+}
+
+async function writeRemoteDb(snapshot) {
+  const payload = JSON.stringify(snapshot);
+  if (STORAGE_MODE === 'firebase') {
+    const res = await fetch(firebaseUrl(), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: payload,
+    });
+    if (!res.ok) {
+      const msg = await res.text().catch(() => '');
+      throw new Error(`Không thể lưu lên Firebase (HTTP ${res.status}): ${msg.slice(0, 120)}`);
+    }
+    return;
+  }
+  if (STORAGE_MODE === 'upstash') {
+    const res = await fetch(UPSTASH_URL, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${UPSTASH_TOKEN}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(['SET', DB_KEY, payload]),
+    });
+    if (!res.ok) {
+      const msg = await res.text().catch(() => '');
+      throw new Error(`Không thể lưu lên Upstash (HTTP ${res.status}): ${msg.slice(0, 120)}`);
+    }
+    const json = await res.json().catch(() => ({}));
+    if (json.error) throw new Error(`Upstash error: ${json.error}`);
+    return;
+  }
+}
+
+function writeFileDb(snapshot) {
+  ensureDataDir();
+  const tmpFile = `${DATA_FILE}.tmp-${process.pid}-${Date.now()}`;
+  fs.writeFileSync(tmpFile, JSON.stringify(snapshot, null, 2), 'utf8');
+  fs.renameSync(tmpFile, DATA_FILE);
+}
+
+async function loadDb() {
+  if (STORAGE_MODE === 'firebase' || STORAGE_MODE === 'upstash') {
+    try {
+      const remote = await readRemoteDb();
+      if (remote) {
+        db = normalizeDb(remote);
+        cloudLoadFailed = false;
+        console.log(`Loaded DB from ${STORAGE_MODE} (${db.vehicles.length} vehicles, ${db.bookings.length} bookings, ${db.logs.length} logs)`);
+        return;
+      }
+      db = createSampleDb();
+      cloudLoadFailed = false;
+      await writeRemoteDb(db);
+      console.log(`Initialized empty ${STORAGE_MODE} DB with ${db.vehicles.length} sample vehicles`);
+      return;
+    } catch (err) {
+      cloudLoadFailed = true;
+      console.error(`Failed to load DB from ${STORAGE_MODE}:`, err.message);
+      throw err;
+    }
+  }
+
   ensureDataDir();
   if (!fs.existsSync(DATA_FILE)) {
     db = createSampleDb();
-    saveDb();
+    writeFileDb(db);
     return;
   }
   try {
@@ -265,16 +409,24 @@ function loadDb() {
       fs.copyFileSync(DATA_FILE, corruptBackup);
     } catch (_) {}
     db = createSampleDb();
-    saveDb();
+    writeFileDb(db);
   }
 }
 
 function saveDb() {
-  ensureDataDir();
-  const tmpFile = `${DATA_FILE}.tmp-${process.pid}-${Date.now()}`;
-  const payload = JSON.stringify(db, null, 2);
-  fs.writeFileSync(tmpFile, payload, 'utf8');
-  fs.renameSync(tmpFile, DATA_FILE);
+  if (cloudLoadFailed) {
+    return Promise.reject(Object.assign(new Error('Chưa kết nối được cơ sở dữ liệu cloud. Vui lòng thử lại.'), { status: 503 }));
+  }
+  const snapshot = JSON.parse(JSON.stringify(db));
+  const task = writeQueue.then(async () => {
+    if (STORAGE_MODE === 'firebase' || STORAGE_MODE === 'upstash') {
+      await writeRemoteDb(snapshot);
+    } else {
+      writeFileDb(snapshot);
+    }
+  });
+  writeQueue = task.catch(() => {});
+  return task;
 }
 
 let nextSeq = 1;
@@ -329,6 +481,7 @@ function publicState(req) {
     isAdmin,
     today: todayVN(),
     onlineClients: sseClients.size,
+    storage: getStorageInfo(),
     vehicles: db.vehicles,
     bookings: db.bookings,
     logs: db.logs,
@@ -471,10 +624,11 @@ async function handleApi(req, res, url) {
   // Health check
   if (method === 'GET' && pathname === '/api/health') {
     return sendJson(res, 200, {
-      ok: true,
+      ok: !cloudLoadFailed,
       onlineClients: sseClients.size,
       today: todayVN(),
       uptime: Math.round(process.uptime()),
+      storage: getStorageInfo(),
     });
   }
 
@@ -530,7 +684,7 @@ async function handleApi(req, res, url) {
       }
       db.settings.adminPinHash = hashPin(pin);
     }
-    saveDb();
+    await saveDb();
     broadcastUpdate('settings');
     return sendJson(res, 200, publicState(req));
   }
@@ -566,7 +720,7 @@ async function handleApi(req, res, url) {
       note,
     };
     db.vehicles.unshift(vehicle);
-    saveDb();
+    await saveDb();
     broadcastUpdate('vehicles');
     return sendJson(res, 201, { vehicle, state: publicState(req) });
   }
@@ -610,7 +764,7 @@ async function handleApi(req, res, url) {
     }
     if (body.note !== undefined) v.note = String(body.note).trim().slice(0, 240);
 
-    saveDb();
+    await saveDb();
     broadcastUpdate('vehicles');
     return sendJson(res, 200, { vehicle: v, state: publicState(req) });
   }
@@ -632,7 +786,7 @@ async function handleApi(req, res, url) {
     }
 
     db.vehicles.splice(idx, 1);
-    saveDb();
+    await saveDb();
     broadcastUpdate('vehicles');
     return sendJson(res, 200, { ok: true, state: publicState(req) });
   }
@@ -708,7 +862,7 @@ async function handleApi(req, res, url) {
       updatedAt: now,
     };
     db.bookings.unshift(booking);
-    saveDb();
+    await saveDb();
     broadcastUpdate('bookings');
     return sendJson(res, 201, { booking, vehicle, state: publicState(req) });
   }
@@ -781,7 +935,7 @@ async function handleApi(req, res, url) {
 
     b.status = nextStatus;
     b.updatedAt = new Date().toISOString();
-    saveDb();
+    await saveDb();
     broadcastUpdate('bookings');
     return sendJson(res, 200, { booking: b, state: publicState(req) });
   }
@@ -794,7 +948,7 @@ async function handleApi(req, res, url) {
     const idx = db.bookings.findIndex((x) => x.id === id);
     if (idx === -1) return sendJson(res, 404, { error: 'Không tìm thấy lịch đặt.' });
     db.bookings.splice(idx, 1);
-    saveDb();
+    await saveDb();
     broadcastUpdate('bookings');
     return sendJson(res, 200, { ok: true, state: publicState(req) });
   }
@@ -807,7 +961,7 @@ async function handleApi(req, res, url) {
     const idx = db.logs.findIndex((x) => x.id === id);
     if (idx === -1) return sendJson(res, 404, { error: 'Không tìm thấy dòng nhật ký.' });
     db.logs.splice(idx, 1);
-    saveDb();
+    await saveDb();
     broadcastUpdate('logs');
     return sendJson(res, 200, { ok: true, state: publicState(req) });
   }
@@ -843,15 +997,23 @@ async function handleApi(req, res, url) {
     const restored = normalizeDb(body);
     restored.settings.adminPinHash = keepPin;
     db = restored;
-    saveDb();
+    await saveDb();
     broadcastUpdate('restore');
+    return sendJson(res, 200, publicState(req));
+  }
+
+  // Clear bookings and logs while keeping vehicles and settings
+  if (method === 'POST' && pathname === '/api/clear-bookings') {
+    if (!requireAdmin(req, res)) return;
+    db.bookings = [];
+    db.logs = [];
+    await saveDb();
+    broadcastUpdate('clear');
     return sendJson(res, 200, publicState(req));
   }
 
   return sendJson(res, 404, { error: 'Không tìm thấy API endpoint.' });
 }
-
-loadDb();
 
 const server = http.createServer(async (req, res) => {
   try {
@@ -870,7 +1032,20 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, HOST, () => {
-  console.log(`Fleet Booking server running at http://localhost:${PORT}`);
-  console.log(`Data file: ${DATA_FILE}`);
-});
+async function start() {
+  try {
+    await loadDb();
+  } catch (err) {
+    console.error('Startup DB load failed:', err.message);
+    if (STORAGE_MODE !== 'file') {
+      process.exit(1);
+    }
+  }
+  server.listen(PORT, HOST, () => {
+    const info = getStorageInfo();
+    console.log(`Fleet Booking server running at http://localhost:${PORT}`);
+    console.log(`Storage mode: ${info.label}`);
+  });
+}
+
+start();

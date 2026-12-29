@@ -83,6 +83,14 @@
   </nav>
 
   <main class="container">
+    <div id="storageWarningBanner" class="storage-warning hidden" role="alert">
+      <div>
+        <strong>Lưu ý:</strong> Đang lưu tạm trên ổ đĩa Render — dữ liệu sẽ bị reset khi máy chủ ngủ hoặc redeploy.
+        Mở <strong>Cài đặt</strong> để kết nối database cloud miễn phí (Firebase / Upstash) lưu vĩnh viễn.
+      </div>
+      <button class="btn btn-outline btn-sm" type="button" onclick="openSettingsModal()">Xem hướng dẫn</button>
+    </div>
+
     <!-- DASHBOARD -->
     <section id="sec-dash" class="sec active" aria-labelledby="tab-dash">
       <div id="stats" class="stats-grid"></div>
@@ -480,6 +488,13 @@
 
       <hr class="divider">
       <div class="backup-section">
+        <h4>Trạng thái lưu trữ dữ liệu</h4>
+        <div id="storageStatusBox" class="storage-box"></div>
+        <p class="muted" id="storageHelpText"></p>
+      </div>
+
+      <hr class="divider">
+      <div class="backup-section">
         <h4>Sao lưu &amp; Khôi phục dữ liệu (JSON)</h4>
         <p class="muted">Tải toàn bộ danh sách xe, lịch đặt và nhật ký để lưu dự phòng hoặc chuyển sang máy chủ khác.</p>
         <div class="backup-actions">
@@ -488,6 +503,7 @@
             <span>Khôi phục từ file .json</span>
             <input id="restoreFileInput" type="file" accept=".json,application/json" onchange="handleRestoreFile(event)">
           </label>
+          <button class="btn btn-danger-soft btn-sm" type="button" onclick="clearAllBookingsAndLogs()">Xóa lịch &amp; nhật ký</button>
         </div>
       </div>
     </div>

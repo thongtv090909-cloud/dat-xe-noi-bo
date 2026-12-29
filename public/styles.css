@@ -1134,6 +1134,41 @@ tbody tr:hover {
   background: #0f766e;
 }
 
+.storage-warning {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--amber-soft);
+  border: 1px solid #fcd34d;
+  color: var(--amber-ink);
+  border-radius: var(--radius-md);
+  padding: 11px 15px;
+  margin-bottom: 16px;
+  font-size: 13px;
+}
+
+.storage-box {
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 6px 0 6px;
+}
+
+.storage-box-ok {
+  background: var(--green-soft);
+  color: var(--green-ink);
+  border: 1px solid #bbf7d0;
+}
+
+.storage-box-warn {
+  background: var(--amber-soft);
+  color: var(--amber-ink);
+  border: 1px solid #fcd34d;
+}
+
 /* Responsive */
 @media (max-width: 960px) {
   .stats-grid {
