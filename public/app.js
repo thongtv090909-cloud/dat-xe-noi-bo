@@ -234,9 +234,16 @@ function renderHeader() {
     adminBtn.classList.add('hidden');
   }
 
+  const errBanner = $('storageErrorBanner');
+  if (errBanner) {
+    const errMsg = state.storage?.error || '';
+    errBanner.classList.toggle('hidden', !errMsg);
+    if (errMsg) $('storageErrorText').textContent = errMsg;
+  }
+
   const warnBanner = $('storageWarningBanner');
   if (warnBanner) {
-    warnBanner.classList.toggle('hidden', !state.storage?.ephemeralWarning);
+    warnBanner.classList.toggle('hidden', Boolean(state.storage?.error) || !state.storage?.ephemeralWarning);
   }
 }
 
@@ -880,18 +887,39 @@ function openSettingsModal() {
     ? 'Hiện đang BẬT khóa PIN quản trị.'
     : 'Hiện đang TẮT khóa PIN (mọi người đều có thể duyệt & sửa xe).';
 
-  const st = state.storage || { mode: 'file', persistent: true, ephemeralWarning: false, label: 'Đang kiểm tra...' };
+  const st = state.storage || { mode: 'file', persistent: true, ephemeralWarning: false, error: null, label: 'Đang kiểm tra...' };
   const box = $('storageStatusBox');
   const help = $('storageHelpText');
   if (box && help) {
     box.textContent = st.label || '';
-    box.className = 'storage-box ' + (st.ephemeralWarning ? 'storage-box-warn' : 'storage-box-ok');
-    help.textContent = st.ephemeralWarning
-      ? 'Vào Render → Environment → thêm FIREBASE_DB_URL (Firebase Realtime DB) hoặc cặp UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN (Upstash Redis miễn phí) để dữ liệu lưu vĩnh viễn.'
-      : 'Dữ liệu được giữ an toàn khi tải lại trang và dùng chung cho mọi thiết bị.';
+    if (st.error) {
+      box.className = 'storage-box storage-box-err';
+      help.textContent = st.error;
+    } else if (st.ephemeralWarning) {
+      box.className = 'storage-box storage-box-warn';
+      help.textContent = 'Vào Render → Environment → thêm FIREBASE_DB_URL (Firebase Realtime DB) hoặc cặp UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN (Upstash Redis miễn phí) để dữ liệu lưu vĩnh viễn.';
+    } else {
+      box.className = 'storage-box storage-box-ok';
+      help.textContent = 'Dữ liệu được giữ an toàn khi tải lại trang và dùng chung cho mọi thiết bị.';
+    }
   }
 
   openModal('settingsModal');
+}
+
+async function retryCloudDb() {
+  const btn = $('btnRetryDb');
+  if (btn) btn.disabled = true;
+  try {
+    state = await apiFetch('/api/retry-db', { method: 'POST' });
+    renderAll();
+    showToast('Đã kết nối lại cơ sở dữ liệu thành công!', 'success');
+  } catch (err) {
+    showToast(err.message, 'error');
+    await fetchState();
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }
 
 async function clearAllBookingsAndLogs() {

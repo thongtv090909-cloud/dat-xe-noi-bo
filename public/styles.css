@@ -1134,6 +1134,27 @@ tbody tr:hover {
   background: #0f766e;
 }
 
+.storage-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--red-soft);
+  border: 1px solid #fca5a5;
+  color: var(--red-ink);
+  border-radius: var(--radius-md);
+  padding: 12px 15px;
+  margin-bottom: 16px;
+  font-size: 13px;
+}
+
+.storage-box-err {
+  background: var(--red-soft);
+  color: var(--red-ink);
+  border: 1px solid #fca5a5;
+}
+
 .storage-warning {
   display: flex;
   align-items: center;

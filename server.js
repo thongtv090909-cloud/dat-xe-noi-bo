@@ -16,32 +16,75 @@ const TIME_ZONE = process.env.TZ_NAME || 'Asia/Ho_Chi_Minh';
 const DB_KEY = (process.env.DB_KEY || 'fleet_booking_db_v1').replace(/[^a-zA-Z0-9_-]/g, '_');
 const SEED_SAMPLE = process.env.SEED_SAMPLE === 'true';
 
-const FIREBASE_DB_URL = (process.env.FIREBASE_DB_URL || '').trim().replace(/\/+$/, '');
-const FIREBASE_AUTH = (process.env.FIREBASE_AUTH || '').trim();
-const UPSTASH_URL = (process.env.UPSTASH_REDIS_REST_URL || '').trim().replace(/\/+$/, '');
-const UPSTASH_TOKEN = (process.env.UPSTASH_REDIS_REST_TOKEN || '').trim();
+function cleanEnvUrl(raw) {
+  let s = String(raw || '').trim().replace(/^['"]+|['"]+$/g, '');
+  if (!s) return '';
+  if (!/^https?:\/\//i.test(s)) {
+    s = 'https://' + s;
+  }
+  return s.replace(/\/+$/, '');
+}
 
-const STORAGE_MODE = FIREBASE_DB_URL
+const RAW_FIREBASE_URL = cleanEnvUrl(process.env.FIREBASE_DB_URL);
+const FIREBASE_AUTH = String(process.env.FIREBASE_AUTH || '').trim().replace(/^['"]+|['"]+$/g, '');
+const UPSTASH_URL = cleanEnvUrl(process.env.UPSTASH_REDIS_REST_URL);
+const UPSTASH_TOKEN = String(process.env.UPSTASH_REDIS_REST_TOKEN || '').trim().replace(/^['"]+|['"]+$/g, '');
+
+function parseFirebaseOrigin(raw) {
+  if (!raw) return { origin: '', error: null };
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch (_) {
+    return {
+      origin: '',
+      error: `FIREBASE_DB_URL không đúng định dạng URL ("${raw}"). Ví dụ đúng: https://ten-project-default-rtdb.asia-southeast1.firebasedatabase.app`,
+    };
+  }
+  if (parsed.hostname.includes('console.firebase.google.com')) {
+    return {
+      origin: '',
+      error: 'Bạn đang dán nhầm link Firebase Console! Hãy vào Build → Realtime Database và copy link có đuôi .firebasedatabase.app hoặc .firebaseio.com.',
+    };
+  }
+  return { origin: parsed.origin, error: null };
+}
+
+const FIREBASE_PARSED = parseFirebaseOrigin(RAW_FIREBASE_URL);
+const FIREBASE_DB_URL = FIREBASE_PARSED.origin;
+
+const STORAGE_MODE = RAW_FIREBASE_URL
   ? 'firebase'
   : UPSTASH_URL && UPSTASH_TOKEN
     ? 'upstash'
     : 'file';
 
+let cloudLoadFailed = false;
+let cloudError = null;
+
 function getStorageInfo() {
   if (STORAGE_MODE === 'firebase') {
     return {
       mode: 'firebase',
-      persistent: true,
+      persistent: !cloudLoadFailed,
+      connected: !cloudLoadFailed,
+      error: cloudError,
       ephemeralWarning: false,
-      label: 'Cloud (Firebase Realtime Database — lưu vĩnh viễn)',
+      label: cloudLoadFailed
+        ? 'Lỗi kết nối Firebase Realtime Database'
+        : 'Cloud (Firebase Realtime Database — lưu vĩnh viễn)',
     };
   }
   if (STORAGE_MODE === 'upstash') {
     return {
       mode: 'upstash',
-      persistent: true,
+      persistent: !cloudLoadFailed,
+      connected: !cloudLoadFailed,
+      error: cloudError,
       ephemeralWarning: false,
-      label: 'Cloud (Upstash Redis — lưu vĩnh viễn)',
+      label: cloudLoadFailed
+        ? 'Lỗi kết nối Upstash Redis'
+        : 'Cloud (Upstash Redis — lưu vĩnh viễn)',
     };
   }
   const customDisk = Boolean(process.env.DATA_FILE);
@@ -49,6 +92,8 @@ function getStorageInfo() {
   return {
     mode: 'file',
     persistent: !onRenderEphemeral,
+    connected: true,
+    error: null,
     ephemeralWarning: onRenderEphemeral,
     label: onRenderEphemeral
       ? 'Lưu tạm trên ổ đĩa Render (sẽ bị reset khi máy chủ ngủ / redeploy)'
@@ -294,22 +339,39 @@ function normalizeDb(raw) {
 
 let db = null;
 let writeQueue = Promise.resolve();
-let cloudLoadFailed = false;
 
 function firebaseUrl() {
   const base = `${FIREBASE_DB_URL}/${DB_KEY}.json`;
   return FIREBASE_AUTH ? `${base}?auth=${encodeURIComponent(FIREBASE_AUTH)}` : base;
 }
 
+function explainFirebaseStatus(status, rawBody = '') {
+  if (status === 401 || status === 403) {
+    return `Firebase từ chối quyền truy cập (HTTP ${status}). Hãy vào Firebase → Realtime Database → tab Rules đổi ".read": true, ".write": true rồi bấm Publish (hoặc thêm FIREBASE_AUTH).`;
+  }
+  if (status === 404) {
+    return 'Không tìm thấy Firebase Realtime Database (HTTP 404). Hãy kiểm tra lại URL FIREBASE_DB_URL (phải có đuôi .firebasedatabase.app hoặc .firebaseio.com).';
+  }
+  return `Firebase trả về lỗi HTTP ${status}${rawBody ? `: ${rawBody.slice(0, 140)}` : ''}`;
+}
+
 async function readRemoteDb() {
   if (STORAGE_MODE === 'firebase') {
-    const res = await fetch(firebaseUrl(), { method: 'GET' });
-    if (!res.ok) {
-      throw new Error(`Firebase read failed (HTTP ${res.status})`);
-    }
+    if (FIREBASE_PARSED.error) throw new Error(FIREBASE_PARSED.error);
+    const res = await fetch(firebaseUrl(), {
+      method: 'GET',
+      signal: AbortSignal.timeout(10000),
+    });
     const text = await res.text();
+    if (!res.ok) {
+      throw new Error(explainFirebaseStatus(res.status, text));
+    }
     if (!text || text === 'null') return null;
-    return JSON.parse(text);
+    try {
+      return JSON.parse(text);
+    } catch (_) {
+      throw new Error('Firebase URL không trả về dữ liệu JSON hợp lệ. Hãy kiểm tra lại biến FIREBASE_DB_URL (không dán link Console).');
+    }
   }
   if (STORAGE_MODE === 'upstash') {
     const res = await fetch(UPSTASH_URL, {
@@ -319,11 +381,13 @@ async function readRemoteDb() {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(['GET', DB_KEY]),
+      signal: AbortSignal.timeout(10000),
     });
+    const text = await res.text();
     if (!res.ok) {
-      throw new Error(`Upstash read failed (HTTP ${res.status})`);
+      throw new Error(`Upstash lỗi HTTP ${res.status}: ${text.slice(0, 140)}`);
     }
-    const json = await res.json();
+    const json = JSON.parse(text);
     if (json.error) throw new Error(`Upstash error: ${json.error}`);
     if (!json.result) return null;
     return JSON.parse(json.result);
@@ -334,14 +398,16 @@ async function readRemoteDb() {
 async function writeRemoteDb(snapshot) {
   const payload = JSON.stringify(snapshot);
   if (STORAGE_MODE === 'firebase') {
+    if (FIREBASE_PARSED.error) throw new Error(FIREBASE_PARSED.error);
     const res = await fetch(firebaseUrl(), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: payload,
+      signal: AbortSignal.timeout(10000),
     });
     if (!res.ok) {
       const msg = await res.text().catch(() => '');
-      throw new Error(`Không thể lưu lên Firebase (HTTP ${res.status}): ${msg.slice(0, 120)}`);
+      throw new Error(explainFirebaseStatus(res.status, msg));
     }
     return;
   }
@@ -353,10 +419,11 @@ async function writeRemoteDb(snapshot) {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(['SET', DB_KEY, payload]),
+      signal: AbortSignal.timeout(10000),
     });
     if (!res.ok) {
       const msg = await res.text().catch(() => '');
-      throw new Error(`Không thể lưu lên Upstash (HTTP ${res.status}): ${msg.slice(0, 120)}`);
+      throw new Error(`Không thể lưu lên Upstash (HTTP ${res.status}): ${msg.slice(0, 140)}`);
     }
     const json = await res.json().catch(() => ({}));
     if (json.error) throw new Error(`Upstash error: ${json.error}`);
@@ -378,17 +445,21 @@ async function loadDb() {
       if (remote) {
         db = normalizeDb(remote);
         cloudLoadFailed = false;
+        cloudError = null;
         console.log(`Loaded DB from ${STORAGE_MODE} (${db.vehicles.length} vehicles, ${db.bookings.length} bookings, ${db.logs.length} logs)`);
         return;
       }
       db = createSampleDb();
-      cloudLoadFailed = false;
       await writeRemoteDb(db);
+      cloudLoadFailed = false;
+      cloudError = null;
       console.log(`Initialized empty ${STORAGE_MODE} DB with ${db.vehicles.length} sample vehicles`);
       return;
     } catch (err) {
       cloudLoadFailed = true;
-      console.error(`Failed to load DB from ${STORAGE_MODE}:`, err.message);
+      cloudError = err.message || String(err);
+      if (!db) db = createSampleDb();
+      console.error(`Failed to load DB from ${STORAGE_MODE}:`, cloudError);
       throw err;
     }
   }
@@ -415,7 +486,10 @@ async function loadDb() {
 
 function saveDb() {
   if (cloudLoadFailed) {
-    return Promise.reject(Object.assign(new Error('Chưa kết nối được cơ sở dữ liệu cloud. Vui lòng thử lại.'), { status: 503 }));
+    return Promise.reject(Object.assign(
+      new Error(cloudError || 'Chưa kết nối được cơ sở dữ liệu cloud. Vui lòng thử lại.'),
+      { status: 503 }
+    ));
   }
   const snapshot = JSON.parse(JSON.stringify(db));
   const task = writeQueue.then(async () => {
@@ -624,7 +698,8 @@ async function handleApi(req, res, url) {
   // Health check
   if (method === 'GET' && pathname === '/api/health') {
     return sendJson(res, 200, {
-      ok: !cloudLoadFailed,
+      ok: true,
+      dbConnected: !cloudLoadFailed,
       onlineClients: sseClients.size,
       today: todayVN(),
       uptime: Math.round(process.uptime()),
@@ -1012,6 +1087,17 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, publicState(req));
   }
 
+  // Retry cloud DB connection on demand
+  if (method === 'POST' && pathname === '/api/retry-db') {
+    try {
+      await loadDb();
+      broadcastUpdate('retry');
+      return sendJson(res, 200, publicState(req));
+    } catch (err) {
+      return sendJson(res, 503, { error: err.message || 'Không thể kết nối lại cơ sở dữ liệu.' });
+    }
+  }
+
   return sendJson(res, 404, { error: 'Không tìm thấy API endpoint.' });
 }
 
@@ -1036,15 +1122,15 @@ async function start() {
   try {
     await loadDb();
   } catch (err) {
-    console.error('Startup DB load failed:', err.message);
-    if (STORAGE_MODE !== 'file') {
-      process.exit(1);
-    }
+    console.error('Startup DB load failed (server will still start to show error details in UI):', err.message);
   }
   server.listen(PORT, HOST, () => {
     const info = getStorageInfo();
     console.log(`Fleet Booking server running at http://localhost:${PORT}`);
     console.log(`Storage mode: ${info.label}`);
+    if (info.error) {
+      console.error(`Storage error: ${info.error}`);
+    }
   });
 }
 

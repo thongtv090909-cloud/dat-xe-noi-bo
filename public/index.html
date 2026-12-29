@@ -83,6 +83,13 @@
   </nav>
 
   <main class="container">
+    <div id="storageErrorBanner" class="storage-error hidden" role="alert">
+      <div>
+        <strong>Lỗi kết nối dữ liệu cloud:</strong> <span id="storageErrorText"></span>
+      </div>
+      <button id="btnRetryDb" class="btn btn-outline btn-sm" type="button" onclick="retryCloudDb()">Thử kết nối lại</button>
+    </div>
+
     <div id="storageWarningBanner" class="storage-warning hidden" role="alert">
       <div>
         <strong>Lưu ý:</strong> Đang lưu tạm trên ổ đĩa Render — dữ liệu sẽ bị reset khi máy chủ ngủ hoặc redeploy.
