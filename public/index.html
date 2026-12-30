@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/styles.css?v=20261230">
 </head>
 <body>
   <header class="site-header">
@@ -35,9 +35,9 @@
       </div>
 
       <div class="header-actions">
-        <button id="btnAdminBadge" class="btn btn-glass hidden" type="button" onclick="openPinModal()" title="Quản lý quyền quản trị">
+        <button id="btnAdminBadge" class="btn btn-glass" type="button" onclick="openPinModal()" title="Chỉ quản trị viên mới được duyệt chuyến xe">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-          <span id="adminBadgeText">Khóa quản trị</span>
+          <span id="adminBadgeText">Admin đăng nhập</span>
         </button>
         <button id="btnShare" class="btn btn-glass" type="button" onclick="openShareModal()">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
@@ -348,14 +348,47 @@
 
           <div id="availabilityBanner" class="hint-banner hidden" role="status"></div>
 
-          <div class="field">
-            <label for="bDest">Nơi đến / Công trình / Khu vực sử dụng <span class="req">*</span></label>
-            <input id="bDest" required maxlength="160" placeholder="VD: KCN Long Hậu, Công trình Vũng Tàu, Kho B...">
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="bOrigin">Nơi xuất phát</label>
+              <input id="bOrigin" maxlength="160" placeholder="VD: Cảng PTSC / Văn phòng Công ty">
+            </div>
+            <div class="field">
+              <label for="bDest">Nơi đến / Công trình / Khu vực sử dụng <span class="req">*</span></label>
+              <input id="bDest" required maxlength="160" placeholder="VD: KCN Long Hậu, Công trình Vũng Tàu, Kho B...">
+            </div>
           </div>
           <div class="field">
-            <label for="bPurpose">Nội dung công việc <span class="req">*</span></label>
+            <label for="bPurpose">Lý do đề nghị / Nội dung công việc <span class="req">*</span></label>
             <textarea id="bPurpose" rows="2" required maxlength="300" placeholder="Mô tả ngắn gọn mục đích chuyến đi hoặc thời gian điều chuyển..."></textarea>
           </div>
+          <div class="field">
+            <label for="bPassengers">Số người đi (hoặc tên người đi)</label>
+            <input id="bPassengers" maxlength="160" placeholder="VD: 3 người (Anh A, Anh B, Anh C)...">
+          </div>
+
+          <div class="form-grid-3">
+            <div class="field">
+              <label for="bDeptCode">Mã đơn vị (AA — đánh số phiếu)</label>
+              <input id="bDeptCode" maxlength="12" placeholder="Tự lấy theo Phòng ban">
+            </div>
+            <div class="field">
+              <label for="bRecipient">Kính gửi (trên phiếu PDF)</label>
+              <input id="bRecipient" maxlength="120" value="Đơn vị Quản lý Tài sản (ĐVQLTS)">
+            </div>
+            <div class="field">
+              <label for="bReqLeader">Lãnh đạo Đơn vị yêu cầu</label>
+              <input id="bReqLeader" maxlength="80" placeholder="Họ tên lãnh đạo ký duyệt">
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="checkbox-label">
+              <input id="bNeedDirector" type="checkbox">
+              <span>Đi ngoài tỉnh Bà Rịa - Vũng Tàu hoặc thuê ngoài (áp dụng dòng <strong>(*) Giám đốc / Người được ủy quyền phê duyệt</strong>)</span>
+            </label>
+          </div>
+
           <div class="field">
             <label for="bNote">Ghi chú thêm (nếu có)</label>
             <input id="bNote" maxlength="240" placeholder="VD: Điều chuyển liên tục phục vụ dự án, cần tài xế...">
@@ -365,7 +398,7 @@
             <button class="btn btn-outline" type="button" onclick="resetBookingForm()">Làm mới</button>
             <button id="btnSubmitBooking" class="btn btn-primary btn-lg" type="submit">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-              <span>Gửi yêu cầu đặt xe</span>
+              <span>Gửi yêu cầu &amp; tạo phiếu PDF</span>
             </button>
           </div>
         </form>
@@ -616,15 +649,9 @@
         </div>
         <hr class="divider">
         <div class="field">
-          <label for="setNewPin">Mã PIN quản trị (tùy chọn — 4 đến 16 ký tự)</label>
+          <label for="setNewPin">Đổi Mã PIN Quản trị viên (4 đến 16 ký tự)</label>
           <input id="setNewPin" type="password" minlength="4" maxlength="16" placeholder="Để trống nếu không đổi PIN">
-          <small id="pinStatusHint" class="field-hint"></small>
-        </div>
-        <div id="removePinRow" class="field hidden">
-          <label class="checkbox-label">
-            <input id="setRemovePin" type="checkbox">
-            <span>Gỡ bỏ mã PIN (cho phép mọi người cùng duyệt &amp; sửa xe)</span>
-          </label>
+          <small id="pinStatusHint" class="field-hint">Chỉ quản trị viên (đã mở khóa PIN) mới được duyệt, hoàn tất, hủy chuyến và quản lý xe.</small>
         </div>
         <div class="modal-actions">
           <button class="btn btn-outline" type="button" onclick="closeModal('settingsModal')">Đóng</button>
@@ -663,13 +690,13 @@
         <h3 id="shareModalTitle">Chia sẻ cho mọi người cùng dùng</h3>
         <button class="icon-btn" type="button" onclick="closeModal('shareModal')" aria-label="Đóng">✕</button>
       </div>
-      <p class="muted">Gửi đường dẫn bên dưới qua Zalo, Messenger hoặc email nội bộ. Mọi thay đổi được đồng bộ trực tiếp giữa tất cả thiết bị.</p>
+      <p class="muted">Gửi đường dẫn bên dưới qua Zalo, Messenger hoặc email nội bộ. Nhân viên xem lịch, gửi yêu cầu &amp; xuất phiếu PDF trình ký; chỉ Quản trị viên mới được duyệt chuyến.</p>
       <div class="copy-row">
         <input id="shareUrlInput" type="text" readonly>
         <button class="btn btn-primary" type="button" onclick="copyShareUrl()">Sao chép</button>
       </div>
       <div class="share-tip">
-        <strong>Mẹo:</strong> Khi đưa web lên mạng (Render / Railway / VPS), đường dẫn này sẽ là tên miền online cố định để cả công ty mở trên điện thoại và máy tính.
+        <strong>Mẹo:</strong> Khi cần in phiếu trình ký PDF, bấm nút <strong>Phiếu PDF</strong> trên từng chuyến trong mục <strong>Lịch sử</strong>.
       </div>
       <div class="modal-actions">
         <button class="btn btn-outline" type="button" onclick="closeModal('shareModal')">Đóng</button>
@@ -677,32 +704,125 @@
     </div>
   </div>
 
-  <!-- ADMIN PIN MODAL -->
+  <!-- ADMIN PIN MODAL (Setup first-time OR Unlock) -->
   <div id="pinModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pinModalTitle">
     <div class="modal-backdrop" onclick="closeModal('pinModal')"></div>
     <div class="modal-dialog modal-dialog-sm">
       <div class="modal-head">
-        <h3 id="pinModalTitle">Mở khóa quyền quản trị</h3>
+        <h3 id="pinModalTitle">Đăng nhập Quản trị viên</h3>
         <button class="icon-btn" type="button" onclick="closeModal('pinModal')" aria-label="Đóng">✕</button>
       </div>
       <form onsubmit="submitAdminPin(event)">
-        <p class="muted">Nhập mã PIN để thêm/sửa xe, duyệt lịch hoặc thay đổi cài đặt. Nhân viên vẫn có thể xem lịch và gửi yêu cầu đặt xe bình thường.</p>
+        <p id="pinModalDesc" class="muted">Chỉ Quản trị viên mới được duyệt, hoàn tất, hủy chuyến và thêm/sửa/xóa xe. Nhân viên vẫn xem lịch, đặt xe &amp; xuất phiếu PDF bình thường.</p>
         <div class="field">
-          <label for="pinInput">Mã PIN quản trị</label>
-          <input id="pinInput" type="password" required placeholder="Nhập mã PIN...">
+          <label id="pinInputLabel" for="pinInput">Mã PIN quản trị viên</label>
+          <input id="pinInput" type="password" required minlength="4" maxlength="16" placeholder="Nhập mã PIN...">
+        </div>
+        <div class="field hidden" id="pinConfirmWrap">
+          <label for="pinConfirmInput">Nhập lại mã PIN</label>
+          <input id="pinConfirmInput" type="password" minlength="4" maxlength="16" placeholder="Xác nhận mã PIN...">
         </div>
         <div class="modal-actions modal-actions-split">
-          <button id="btnLockAdmin" class="btn btn-outline hidden" type="button" onclick="lockAdmin()">Khóa lại</button>
+          <button id="btnLockAdmin" class="btn btn-outline hidden" type="button" onclick="lockAdmin()">Đăng xuất Admin</button>
           <div class="modal-actions-right">
             <button class="btn btn-outline" type="button" onclick="closeModal('pinModal')">Đóng</button>
-            <button class="btn btn-primary" type="submit">Mở khóa</button>
+            <button id="btnPinSubmit" class="btn btn-primary" type="submit">Mở khóa</button>
           </div>
         </div>
       </form>
     </div>
   </div>
 
-  <div id="toast" role="status" aria-live="polite"></div>
-  <script src="/app.js"></script>
+  <!-- PRINTABLE PDF DISPATCH FORM MODAL (POS-B9.6-INV-PR01-FM04) -->
+  <div id="formModal" class="modal modal-form-preview hidden" role="dialog" aria-modal="true" aria-labelledby="formModalTitle">
+    <div class="modal-backdrop no-print" onclick="closeModal('formModal')"></div>
+    <div class="form-modal-shell">
+      <div class="form-modal-toolbar no-print">
+        <div>
+          <h3 id="formModalTitle">Phiếu yêu cầu điều động xe, máy (POS-B9.6-INV-PR01-FM04)</h3>
+          <p class="muted">Bấm vào các ô bên dưới để chỉnh sửa nhanh trước khi xuất PDF trình ký</p>
+        </div>
+        <div class="form-toolbar-actions">
+          <button class="btn btn-outline btn-sm" type="button" onclick="saveDispatchFormChanges()">Lưu thông tin phiếu</button>
+          <button class="btn btn-primary btn-sm" type="button" onclick="printDispatchForm()">🖨️ Xuất PDF / In trình ký</button>
+          <button class="icon-btn" type="button" onclick="closeModal('formModal')" aria-label="Đóng">✕</button>
+        </div>
+      </div>
+
+      <div class="form-modal-body">
+        <div class="form-editor-panel no-print">
+          <input id="fmBookingId" type="hidden">
+          <div class="form-grid-3">
+            <div class="field">
+              <label for="fmFormNo">Số phiếu (No)</label>
+              <input id="fmFormNo" oninput="syncFormPreview()">
+            </div>
+            <div class="field">
+              <label for="fmRecipient">Kính gửi</label>
+              <input id="fmRecipient" oninput="syncFormPreview()">
+            </div>
+            <div class="field">
+              <label for="fmOrigin">Nơi xuất phát</label>
+              <input id="fmOrigin" oninput="syncFormPreview()">
+            </div>
+            <div class="field">
+              <label for="fmPassengers">Số người đi / tên người đi</label>
+              <input id="fmPassengers" oninput="syncFormPreview()">
+            </div>
+            <div class="field">
+              <label for="fmReqLeader">Lãnh đạo Đơn vị yêu cầu</label>
+              <input id="fmReqLeader" oninput="syncFormPreview()">
+            </div>
+            <div class="field">
+              <label for="fmReqSignDate">Ngày ký ĐV yêu cầu</label>
+              <input id="fmReqSignDate" type="date" oninput="syncFormPreview()">
+            </div>
+          </div>
+
+          <div class="form-grid-3" id="fmAdminSection">
+            <div class="field">
+              <label for="fmDvqltsResult">Xác nhận của ĐVQLTS</label>
+              <select id="fmDvqltsResult" onchange="syncFormPreview()">
+                <option value="">(Để trống ký tay)</option>
+                <option value="approved">Đáp ứng yêu cầu</option>
+                <option value="external">Không đáp ứng yêu cầu - Tự thuê ngoài</option>
+                <option value="other">Khác...</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="fmDvqltsOther">Ghi chú "Khác" (nếu chọn)</label>
+              <input id="fmDvqltsOther" oninput="syncFormPreview()">
+            </div>
+            <div class="field">
+              <label for="fmDvqltsLeader">Lãnh đạo ĐVQLTS</label>
+              <input id="fmDvqltsLeader" oninput="syncFormPreview()">
+            </div>
+            <div class="field">
+              <label for="fmDvqltsSignDate">Ngày ký ĐVQLTS</label>
+              <input id="fmDvqltsSignDate" type="date" oninput="syncFormPreview()">
+            </div>
+            <div class="field">
+              <label for="fmDirectorName">Giám đốc / Người được UQ</label>
+              <input id="fmDirectorName" oninput="syncFormPreview()">
+            </div>
+            <div class="field">
+              <label for="fmDirectorSignDate">Ngày ký GĐ phê duyệt</label>
+              <input id="fmDirectorSignDate" type="date" oninput="syncFormPreview()">
+            </div>
+          </div>
+          <label class="checkbox-label" style="margin-top:4px;font-size:12.5px">
+            <input id="fmNeedDirector" type="checkbox" onchange="syncFormPreview()">
+            <span>Áp dụng dòng <strong>(*) Giám đốc / Người được ủy quyền phê duyệt</strong></span>
+          </label>
+        </div>
+
+        <!-- EXACT A4 PRINTABLE SHEET -->
+        <div id="printableDispatchForm" class="ptsc-sheet"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite" class="no-print"></div>
+  <script src="/app.js?v=20261230"></script>
 </body>
 </html>

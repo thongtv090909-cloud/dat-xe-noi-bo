@@ -1381,3 +1381,385 @@ tbody tr:hover {
     flex-direction: column;
   }
 }
+
+/* Admin status button states */
+.btn-admin-on {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(110, 231, 183, 0.55);
+  color: #ecfdf5;
+}
+
+.btn-admin-setup {
+  background: rgba(245, 158, 11, 0.25);
+  border-color: rgba(252, 211, 77, 0.65);
+  color: #fefce8;
+}
+
+.admin-wait-pill {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+  background: #f1f5f9;
+  border: 1px solid var(--line);
+  padding: 4px 8px;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+
+.veh-busy-note-pending {
+  background: var(--amber-soft);
+  color: var(--amber-ink);
+  border-color: #fcd34d;
+}
+
+.veh-busy-note-upcoming {
+  background: #f0f9ff;
+  color: #0369a1;
+  border-color: #bae6fd;
+}
+
+/* Dispatch form preview modal (POS-B9.6-INV-PR01-FM04) */
+.modal-form-preview {
+  padding: 12px;
+  align-items: flex-start;
+  overflow-y: auto;
+}
+
+.form-modal-shell {
+  position: relative;
+  width: 100%;
+  max-width: 900px;
+  margin: 0 auto;
+  background: #e2e8f0;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  box-shadow: var(--shadow-lg);
+}
+
+.form-modal-toolbar {
+  background: #fff;
+  padding: 13px 18px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.form-modal-toolbar h3 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--navy);
+}
+
+.form-modal-toolbar .muted {
+  margin: 2px 0 0;
+  font-size: 12px;
+}
+
+.form-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.form-modal-body {
+  padding: 16px;
+  max-height: calc(92vh - 76px);
+  overflow-y: auto;
+}
+
+.form-editor-panel {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+}
+
+.form-editor-panel .field {
+  margin-bottom: 6px;
+}
+
+.form-editor-panel input,
+.form-editor-panel select {
+  padding: 6px 9px;
+  font-size: 13px;
+}
+
+/* Official A4 Sheet */
+.ptsc-sheet {
+  width: 210mm;
+  max-width: 100%;
+  min-height: 272mm;
+  margin: 0 auto;
+  background: #fff;
+  color: #000;
+  font-family: 'Times New Roman', Times, Georgia, serif;
+  padding: 14mm 15mm 12mm;
+  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.16);
+  display: flex;
+  flex-direction: column;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.ptsc-header {
+  display: grid;
+  grid-template-columns: 118px 1fr;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.ptsc-logo {
+  width: 108px;
+  height: auto;
+  display: block;
+}
+
+.ptsc-head-text {
+  text-align: center;
+}
+
+.ptsc-co-name {
+  font-size: 15px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+
+.ptsc-dept-line {
+  font-size: 14px;
+  font-weight: 700;
+  margin: 3px 0 8px;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 270px;
+  border-bottom: 1px solid #000;
+  padding-bottom: 4px;
+  justify-content: center;
+}
+
+.ptsc-title {
+  font-size: 17px;
+  font-weight: 700;
+  text-transform: uppercase;
+  margin: 10px 0 6px;
+}
+
+.ptsc-to-line {
+  text-align: center;
+  font-size: 14px;
+  margin: 10px 0 14px;
+}
+
+.ptsc-dots {
+  display: inline-block;
+  border-bottom: 1px dotted #333;
+  min-width: 80px;
+  padding: 0 4px 1px;
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+.ptsc-dots-bold {
+  font-weight: 700;
+}
+
+.ptsc-box {
+  border: 1px solid #000;
+  padding: 12px 14px 14px;
+  flex: 1 0 auto;
+}
+
+.ptsc-row {
+  margin: 7px 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.ptsc-row-wrap {
+  flex-wrap: wrap;
+}
+
+.ptsc-row-2col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin: 7px 0;
+}
+
+.ptsc-row-2col > div {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.ptsc-fill {
+  flex: 1 1 auto;
+  border-bottom: 1px dotted #333;
+  min-height: 18px;
+  padding: 0 4px;
+}
+
+.ptsc-fill-strong {
+  font-weight: 700;
+}
+
+.ptsc-time-line {
+  margin: 7px 0;
+  line-height: 1.9;
+}
+
+.ptsc-time-indent {
+  padding-left: 205px;
+}
+
+.ptsc-check-list {
+  margin: 8px 0 12px 24px;
+  padding: 0;
+  list-style: none;
+}
+
+.ptsc-check-list li {
+  margin: 6px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ptsc-checkbox {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border: 1px solid #000;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.ptsc-sig-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 18px 0 12px;
+}
+
+.ptsc-sig-row .ptsc-sig-name {
+  flex: 1.4 1 0;
+  border-bottom: 1px dotted #333;
+  padding: 0 4px;
+  min-height: 18px;
+}
+
+.ptsc-sig-row .ptsc-sig-sign {
+  flex: 1 1 0;
+  border-bottom: 1px dotted #333;
+  padding: 0 4px;
+  min-height: 18px;
+}
+
+.ptsc-sig-row .ptsc-sig-date {
+  white-space: nowrap;
+  min-width: 112px;
+}
+
+.ptsc-notes {
+  border: 1px solid #000;
+  border-top: 0;
+  padding: 8px 12px;
+  font-size: 11.5px;
+  font-style: italic;
+  line-height: 1.42;
+}
+
+.ptsc-notes ul {
+  margin: 3px 0 0 14px;
+  padding: 0;
+}
+
+.ptsc-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 12px;
+  font-size: 11.5px;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.ptsc-row-muted {
+  opacity: 0.55;
+}
+
+.ptsc-purpose-block {
+  margin: 7px 0;
+}
+
+.ptsc-purpose-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.ptsc-purpose-text {
+  width: 100%;
+  border-bottom: 1px dotted #333;
+  min-height: 22px;
+  padding: 0 4px;
+}
+
+/* Exact A4 Single-Page Print Mode */
+@page {
+  size: A4 portrait;
+  margin: 10mm;
+}
+
+@media print {
+  html, body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+  }
+  .site-header,
+  .tab-bar,
+  .container,
+  .site-footer,
+  .no-print,
+  #toast {
+    display: none !important;
+  }
+  #formModal {
+    position: static !important;
+    display: block !important;
+    padding: 0 !important;
+    background: #fff !important;
+  }
+  .form-modal-shell {
+    max-width: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    background: #fff !important;
+  }
+  .form-modal-body {
+    padding: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  .ptsc-sheet {
+    width: 100% !important;
+    min-height: 268mm !important;
+    padding: 4mm 4mm 2mm !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+    page-break-inside: avoid;
+  }
+}
+

@@ -163,9 +163,60 @@ function bookingCoversDate(b, dateStr) {
 
 function findActiveTripToday(vid) {
   const td = state.today || localToday();
-  return state.bookings.find(
-    (b) => b.vid === Number(vid) && b.status === 'approved' && bookingCoversDate(b, td)
-  ) || null;
+  const trips = state.bookings.filter(
+    (b) => b.vid === Number(vid) && (b.status === 'approved' || b.status === 'pending') && bookingCoversDate(b, td)
+  );
+  // Prefer approved trip over pending trip if both exist
+  return trips.find((b) => b.status === 'approved') || trips[0] || null;
+}
+
+function findUpcomingTrips(vid) {
+  const td = state.today || localToday();
+  return state.bookings
+    .filter((b) => b.vid === Number(vid) && (b.status === 'approved' || b.status === 'pending') && b.date > td)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
+}
+
+function getVehicleScheduleState(v) {
+  if (!v) return { badge: { label: 'Sẵn sàng', cls: 'badge-ok' }, isBusyOrScheduled: false, isBusyToday: false, activeTrip: null, upcomingTrips: [] };
+  if (v.status !== 'available') {
+    return {
+      badge: VEHICLE_STATUS_META[v.status] || VEHICLE_STATUS_META.available,
+      isBusyOrScheduled: true,
+      isBusyToday: v.status === 'in_use',
+      activeTrip: null,
+      upcomingTrips: [],
+    };
+  }
+  const activeTrip = findActiveTripToday(v.id);
+  const upcomingTrips = findUpcomingTrips(v.id);
+  if (activeTrip) {
+    return {
+      badge: activeTrip.status === 'approved'
+        ? { label: 'Đang sử dụng', cls: 'badge-run' }
+        : { label: 'Đang sử dụng (chờ duyệt)', cls: 'badge-wait' },
+      isBusyOrScheduled: true,
+      isBusyToday: true,
+      activeTrip,
+      upcomingTrips,
+    };
+  }
+  if (upcomingTrips.length > 0) {
+    return {
+      badge: { label: `Đang sử dụng (${upcomingTrips.length} lịch)`, cls: 'badge-run' },
+      isBusyOrScheduled: true,
+      isBusyToday: false,
+      activeTrip: null,
+      upcomingTrips,
+    };
+  }
+  return {
+    badge: { label: 'Sẵn sàng', cls: 'badge-ok' },
+    isBusyOrScheduled: false,
+    isBusyToday: false,
+    activeTrip: null,
+    upcomingTrips: [],
+  };
 }
 
 function getKindForSubType(subType) {
@@ -275,7 +326,7 @@ async function apiFetch(url, options = {}) {
   const data = contentType.includes('application/json') ? await res.json() : await res.text();
   if (!res.ok) {
     const errMsg = (data && data.error) || `Lỗi HTTP ${res.status}`;
-    if (res.status === 403 && state.settings.hasPin) {
+    if (res.status === 403) {
       openPinModal();
     }
     throw new Error(errMsg);
@@ -357,9 +408,12 @@ function hasOverlap(vid, startDate, startTime, endDate, endTime, excludeId = nul
 }
 
 function ensureAdminOrPrompt() {
-  if (!state.settings.hasPin || state.isAdmin) return true;
+  if (state.isAdmin) return true;
   openPinModal();
-  showToast('Vui lòng nhập mã PIN quản trị để thực hiện thao tác này.', 'error');
+  const msg = state.settings.hasPin
+    ? 'Chỉ quản trị viên mới được thực hiện thao tác này. Vui lòng nhập Mã PIN.'
+    : 'Chỉ quản trị viên mới được duyệt & quản lý. Vui lòng tạo Mã PIN Quản trị viên lần đầu.';
+  showToast(msg, 'error');
   return false;
 }
 
@@ -407,11 +461,15 @@ function renderHeader() {
   pb.classList.toggle('hidden', pendingCount === 0);
 
   const adminBtn = $('btnAdminBadge');
-  if (state.settings.hasPin) {
-    adminBtn.classList.remove('hidden');
-    $('adminBadgeText').textContent = state.isAdmin ? 'Đã mở quản trị' : 'Khóa quản trị';
+  adminBtn.classList.remove('hidden', 'btn-admin-on', 'btn-admin-setup');
+  if (!state.settings.hasPin) {
+    adminBtn.classList.add('btn-admin-setup');
+    $('adminBadgeText').textContent = 'Thiết lập Admin';
+  } else if (state.isAdmin) {
+    adminBtn.classList.add('btn-admin-on');
+    $('adminBadgeText').textContent = 'Quản trị viên ✓';
   } else {
-    adminBtn.classList.add('hidden');
+    $('adminBadgeText').textContent = 'Admin đăng nhập';
   }
 
   const errBanner = $('storageErrorBanner');
@@ -429,12 +487,15 @@ function renderHeader() {
 
 function renderDashboard() {
   const totalVeh = state.vehicles.length;
-  const freeVeh = state.vehicles.filter((v) => v.status === 'available' && !findActiveTripToday(v.id)).length;
+  const freeVeh = state.vehicles.filter((v) => !getVehicleScheduleState(v).isBusyOrScheduled).length;
+  const inUseVeh = state.vehicles.filter((v) => {
+    const s = getVehicleScheduleState(v);
+    return v.status === 'in_use' || s.activeTrip || s.upcomingTrips.length > 0;
+  }).length;
   const pendingCount = state.bookings.filter((b) => b.status === 'pending').length;
   const todayTrips = state.bookings
     .filter((b) => b.status !== 'cancelled' && bookingCoversDate(b, state.today))
     .sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
-  const completedCount = state.logs.length;
 
   $('stats').innerHTML = `
     <div class="stat-card stat-navy">
@@ -452,7 +513,16 @@ function renderDashboard() {
       </div>
       <div>
         <div class="stat-num">${freeVeh}</div>
-        <div class="stat-lbl">Đang rảnh hôm nay</div>
+        <div class="stat-lbl">Đang rảnh (chưa có lịch)</div>
+      </div>
+    </div>
+    <div class="stat-card stat-teal">
+      <div class="stat-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
+      </div>
+      <div>
+        <div class="stat-num">${inUseVeh}</div>
+        <div class="stat-lbl">Đang sử dụng / Có lịch</div>
       </div>
     </div>
     <div class="stat-card stat-amber">
@@ -464,15 +534,6 @@ function renderDashboard() {
         <div class="stat-lbl">Yêu cầu chờ duyệt</div>
       </div>
     </div>
-    <div class="stat-card stat-teal">
-      <div class="stat-icon">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 15l2 2 4-4"/></svg>
-      </div>
-      <div>
-        <div class="stat-num">${completedCount}</div>
-        <div class="stat-lbl">Chuyến hoàn thành</div>
-      </div>
-    </div>
   `;
 
   $('todayDateLabel').textContent = `Ngày ${fmtDateVN(state.today)} (${todayTrips.length} chuyến đang diễn ra)`;
@@ -482,6 +543,14 @@ function renderDashboard() {
         const v = findVehicle(b.vid);
         const st = BOOKING_STATUS_META[b.status] || BOOKING_STATUS_META.pending;
         const multi = isMultiDay(b);
+        let actionBtn = '';
+        if (b.status === 'pending') {
+          actionBtn = state.isAdmin
+            ? `<button class="btn btn-green btn-sm" type="button" onclick="changeBookingStatus(${b.id}, 'approved')">Duyệt</button>`
+            : `<span class="admin-wait-pill">🔒 Chờ Admin</span>`;
+        } else if (b.status === 'approved' && state.isAdmin) {
+          actionBtn = `<button class="btn btn-blue btn-sm" type="button" onclick="openCompleteModal(${b.id})">Hoàn tất</button>`;
+        }
         return `
           <div class="trip-item">
             <div>
@@ -492,11 +561,10 @@ function renderDashboard() {
             </div>
             <div class="trip-right">
               <span class="badge ${st.cls}">${st.label}</span>
-              ${b.status === 'pending'
-                ? `<button class="btn btn-green btn-sm" type="button" onclick="changeBookingStatus(${b.id}, 'approved')">Duyệt</button>`
-                : b.status === 'approved'
-                  ? `<button class="btn btn-blue btn-sm" type="button" onclick="openCompleteModal(${b.id})">Hoàn tất</button>`
-                  : ''}
+              <div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end">
+                <button class="btn btn-outline btn-sm" type="button" onclick="openFormModal(${b.id})">Phiếu PDF</button>
+                ${actionBtn}
+              </div>
             </div>
           </div>
         `;
@@ -512,6 +580,11 @@ function renderDashboard() {
     ? upcoming.map((b) => {
         const v = findVehicle(b.vid);
         const st = BOOKING_STATUS_META[b.status] || BOOKING_STATUS_META.pending;
+        const approveHtml = b.status === 'pending'
+          ? (state.isAdmin
+              ? `<button class="btn btn-green btn-sm" type="button" onclick="changeBookingStatus(${b.id}, 'approved')">Duyệt</button>`
+              : `<span class="admin-wait-pill">🔒 Chờ Admin</span>`)
+          : '';
         return `
           <div class="trip-item">
             <div>
@@ -521,7 +594,10 @@ function renderDashboard() {
             </div>
             <div class="trip-right">
               <span class="badge ${st.cls}">${st.label}</span>
-              ${b.status === 'pending' ? `<button class="btn btn-green btn-sm" type="button" onclick="changeBookingStatus(${b.id}, 'approved')">Duyệt</button>` : ''}
+              <div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end">
+                <button class="btn btn-outline btn-sm" type="button" onclick="openFormModal(${b.id})">Phiếu PDF</button>
+                ${approveHtml}
+              </div>
             </div>
           </div>
         `;
@@ -530,15 +606,25 @@ function renderDashboard() {
 
   $('quickFleetList').innerHTML = state.vehicles.length
     ? state.vehicles.map((v) => {
-        const activeTrip = findActiveTripToday(v.id);
-        const sm = VEHICLE_STATUS_META[v.status] || VEHICLE_STATUS_META.available;
-        let actionHtml = '';
+        const vs = getVehicleScheduleState(v);
+        let rightHtml = '';
         if (v.status !== 'available') {
-          actionHtml = `<span class="badge ${sm.cls}">${sm.label}</span>`;
-        } else if (activeTrip) {
-          actionHtml = `<button class="btn btn-outline btn-sm" type="button" onclick="quickBookVehicle(${v.id})" title="Đang điều chuyển đến ${esc(fmtDateVN(activeTrip.endDate || activeTrip.date))}">Bận → ${fmtDateVN(activeTrip.endDate || activeTrip.date).slice(0, 5)}</button>`;
+          rightHtml = `<span class="badge ${vs.badge.cls}">${vs.badge.label}</span>`;
+        } else if (vs.activeTrip) {
+          const endShort = fmtDateVN(vs.activeTrip.endDate || vs.activeTrip.date).slice(0, 5);
+          rightHtml = `
+            <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
+              <span class="badge ${vs.badge.cls}">Đang sử dụng</span>
+              <button class="btn btn-outline btn-sm" type="button" onclick="quickBookVehicle(${v.id})">Đặt sau ${endShort}</button>
+            </div>`;
+        } else if (vs.upcomingTrips.length > 0) {
+          rightHtml = `
+            <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
+              <span class="badge badge-run">${vs.badge.label}</span>
+              <button class="btn btn-soft btn-sm" type="button" onclick="quickBookVehicle(${v.id})">Đặt ngày khác</button>
+            </div>`;
         } else {
-          actionHtml = `<button class="btn btn-soft btn-sm" type="button" onclick="quickBookVehicle(${v.id})">Đặt nhanh</button>`;
+          rightHtml = `<button class="btn btn-soft btn-sm" type="button" onclick="quickBookVehicle(${v.id})">Đặt nhanh</button>`;
         }
         return `
           <div class="quick-veh">
@@ -547,7 +633,7 @@ function renderDashboard() {
               <div class="quick-veh-sub">${esc(v.name)}${v.year ? ` · ${esc(v.year)}` : ''}</div>
               <div class="quick-veh-meter">${fmtNum(v.km)} ${esc(v.unit || 'km')}${v.capacity ? ` · ${esc(v.capacity)}` : ''}</div>
             </div>
-            ${actionHtml}
+            ${rightHtml}
           </div>
         `;
       }).join('')
@@ -562,7 +648,8 @@ function renderVehicles() {
   const list = state.vehicles.filter((v) => {
     if (fKind !== 'all' && v.kind !== fKind) return false;
     if (fStatus !== 'all') {
-      const effectiveStatus = (v.status === 'available' && findActiveTripToday(v.id)) ? 'in_use' : v.status;
+      const vs = getVehicleScheduleState(v);
+      const effectiveStatus = (v.status === 'available' && (vs.activeTrip || vs.upcomingTrips.length > 0)) ? 'in_use' : v.status;
       if (effectiveStatus !== fStatus && v.status !== fStatus) return false;
     }
     if (q) {
@@ -574,12 +661,8 @@ function renderVehicles() {
 
   $('vehGrid').innerHTML = list.length
     ? list.map((v) => {
-        const activeTrip = findActiveTripToday(v.id);
-        const sm = VEHICLE_STATUS_META[v.status] || VEHICLE_STATUS_META.available;
+        const vs = getVehicleScheduleState(v);
         const unit = v.unit || (v.kind === 'equipment' ? 'giờ' : 'km');
-        const effectiveBadge = (v.status === 'available' && activeTrip)
-          ? { label: 'Đang sử dụng', cls: 'badge-run' }
-          : sm;
         const rateUnit = fuelRateUnitLabel(v.fuelType, unit);
         const fuelText = [
           v.fuelType,
@@ -594,6 +677,19 @@ function renderVehicles() {
         specRows.push(`<div class="veh-spec-row"><span>Tài xế / vận hành:</span><strong>${esc(v.driver || 'Chưa gán')}</strong></div>`);
         specRows.push(`<div class="veh-spec-row"><span>${unit === 'giờ' ? 'Giờ hiện tại' : 'Km hiện tại'}:</span><strong>${fmtNum(v.km)} ${esc(unit)}</strong></div>`);
 
+        let scheduleNote = '';
+        if (vs.activeTrip) {
+          const isPending = vs.activeTrip.status === 'pending';
+          scheduleNote = `<div class="veh-busy-note ${isPending ? 'veh-busy-note-pending' : ''}">
+            ${isPending ? 'Đang giữ lịch (chờ duyệt)' : 'Đang sử dụng'}: ${esc(vs.activeTrip.person)} (${esc(fmtBookingRange(vs.activeTrip))})
+          </div>`;
+        } else if (vs.upcomingTrips.length > 0) {
+          const next = vs.upcomingTrips[0];
+          scheduleNote = `<div class="veh-busy-note veh-busy-note-upcoming">
+            Có ${vs.upcomingTrips.length} lịch sắp tới — gần nhất: ${esc(next.person)} (${esc(fmtBookingRange(next))})
+          </div>`;
+        }
+
         return `
           <article class="veh-card">
             <div class="veh-top">
@@ -601,24 +697,28 @@ function renderVehicles() {
                 <div class="veh-plate">${esc(v.plate)}</div>
                 <div class="veh-name">${esc(v.name)}${v.year ? ` · ${esc(v.year)}` : ''}</div>
               </div>
-              <span class="badge ${effectiveBadge.cls}">${effectiveBadge.label}</span>
+              <span class="badge ${vs.badge.cls}">${esc(vs.badge.label)}</span>
             </div>
             <div class="veh-sub-meta">
               ${v.subType ? `<span>${esc(v.subType)}</span><span>·</span>` : ''}
               <span class="veh-kind-pill">${esc(KIND_LABELS[v.kind] || 'Khác')}</span>
             </div>
-            ${activeTrip ? `<div class="veh-busy-note">Đang điều chuyển: ${esc(activeTrip.person)} (${esc(fmtBookingRange(activeTrip))})</div>` : ''}
+            ${scheduleNote}
             <div class="veh-spec-list">${specRows.join('')}</div>
             ${v.note ? `<p class="veh-note">${esc(v.note)}</p>` : ''}
             <div class="veh-actions-grid">
               ${v.status === 'available'
                 ? `<button class="btn btn-blue btn-sm btn-grow" type="button" onclick="quickBookVehicle(${v.id})">Đặt xe này</button>`
-                : `<button class="btn btn-outline btn-sm btn-grow" type="button" onclick="setVehicleStatusQuick(${v.id}, 'available')">Mở sẵn sàng</button>`}
-              <button class="btn btn-outline btn-sm" type="button" onclick="openEditVehicleModal(${v.id})">Sửa</button>
-              <button class="btn btn-outline btn-sm" type="button" onclick="setVehicleStatusQuick(${v.id}, '${v.status === 'maintenance' ? 'available' : 'maintenance'}')">
-                ${v.status === 'maintenance' ? 'Xong bảo dưỡng' : 'Bảo dưỡng'}
-              </button>
-              <button class="btn btn-danger-soft btn-sm btn-trash" type="button" title="Xóa xe" onclick="deleteVehicleById(${v.id})">🗑</button>
+                : state.isAdmin
+                  ? `<button class="btn btn-outline btn-sm btn-grow" type="button" onclick="setVehicleStatusQuick(${v.id}, 'available')">Mở sẵn sàng</button>`
+                  : `<span class="admin-wait-pill">Tạm khóa đặt</span>`}
+              ${state.isAdmin ? `
+                <button class="btn btn-outline btn-sm" type="button" onclick="openEditVehicleModal(${v.id})">Sửa</button>
+                <button class="btn btn-outline btn-sm" type="button" onclick="setVehicleStatusQuick(${v.id}, '${v.status === 'maintenance' ? 'available' : 'maintenance'}')">
+                  ${v.status === 'maintenance' ? 'Xong bảo dưỡng' : 'Bảo dưỡng'}
+                </button>
+                <button class="btn btn-danger-soft btn-sm btn-trash" type="button" title="Xóa xe" onclick="deleteVehicleById(${v.id})">🗑</button>
+              ` : ''}
             </div>
           </article>
         `;
@@ -762,25 +862,30 @@ function renderHistory() {
         const v = findVehicle(b.vid);
         const st = BOOKING_STATUS_META[b.status] || BOOKING_STATUS_META.pending;
         const multi = isMultiDay(b);
-        let actions = '';
+        let actions = `<button class="btn btn-soft btn-sm" type="button" onclick="openFormModal(${b.id})">Phiếu PDF</button>`;
         if (b.status === 'pending') {
-          actions = `
-            <button class="btn btn-green btn-sm" type="button" onclick="changeBookingStatus(${b.id}, 'approved')">Duyệt</button>
-            <button class="btn btn-danger-soft btn-sm" type="button" onclick="changeBookingStatus(${b.id}, 'cancelled')">Hủy</button>
-          `;
-        } else if (b.status === 'approved') {
-          actions = `
+          if (state.isAdmin) {
+            actions += `
+              <button class="btn btn-green btn-sm" type="button" onclick="changeBookingStatus(${b.id}, 'approved')">Duyệt</button>
+              <button class="btn btn-danger-soft btn-sm" type="button" onclick="changeBookingStatus(${b.id}, 'cancelled')">Hủy</button>
+            `;
+          } else {
+            actions += `<span class="admin-wait-pill">🔒 Chờ Admin duyệt</span>`;
+          }
+        } else if (b.status === 'approved' && state.isAdmin) {
+          actions += `
             <button class="btn btn-blue btn-sm" type="button" onclick="openCompleteModal(${b.id})">Hoàn tất</button>
             <button class="btn btn-danger-soft btn-sm" type="button" onclick="changeBookingStatus(${b.id}, 'cancelled')">Hủy</button>
           `;
-        } else {
-          actions = `<button class="btn btn-outline btn-sm" type="button" onclick="deleteBooking(${b.id})">Xóa</button>`;
+        } else if (state.isAdmin) {
+          actions += `<button class="btn btn-outline btn-sm" type="button" onclick="deleteBooking(${b.id})">Xóa</button>`;
         }
         return `
           <tr>
             <td>
               <div class="cell-main">${esc(b.dest)}</div>
               <div class="cell-sub">${esc(b.purpose)}</div>
+              ${b.formNo ? `<div class="cell-sub"><strong>${esc(b.formNo)}</strong></div>` : ''}
               ${b.note ? `<div class="cell-sub">Ghi chú: ${esc(b.note)}</div>` : ''}
             </td>
             <td>
@@ -978,6 +1083,12 @@ async function handleAddBooking(ev) {
       body: {
         person: $('bPerson').value,
         dept: $('bDept').value,
+        deptCode: $('bDeptCode').value,
+        recipient: $('bRecipient').value,
+        origin: $('bOrigin').value,
+        passengers: $('bPassengers').value,
+        reqLeader: $('bReqLeader').value,
+        needDirector: $('bNeedDirector').checked,
         phone: $('bPhone').value,
         date: startDate,
         endDate,
@@ -993,8 +1104,9 @@ async function handleAddBooking(ev) {
     state = res.state;
     resetBookingForm();
     renderAll();
-    showToast(`Đã gửi yêu cầu đặt xe ${res.vehicle.plate}`, 'success');
+    showToast(`Đã gửi yêu cầu (${res.booking.formNo || res.vehicle.plate}) — đang mở phiếu PDF trình ký`, 'success');
     switchTab('hist');
+    openFormModal(res.booking.id);
   } catch (err) {
     showToast(err.message, 'error');
   } finally {
@@ -1011,6 +1123,7 @@ function resetBookingForm() {
   $('bStart').value = '08:00';
   $('bEnd').value = '17:00';
   $('bVeh').value = 'auto';
+  $('bRecipient').value = 'Đơn vị Quản lý Tài sản (ĐVQLTS)';
   updateBookingAvailabilityHint();
 }
 
@@ -1223,11 +1336,7 @@ function openSettingsModal() {
   $('setCoName').value = state.settings.name || '';
   $('setCoSub').value = state.settings.sub || '';
   $('setNewPin').value = '';
-  $('setRemovePin').checked = false;
-  $('removePinRow').classList.toggle('hidden', !state.settings.hasPin);
-  $('pinStatusHint').textContent = state.settings.hasPin
-    ? 'Hiện đang BẬT khóa PIN quản trị.'
-    : 'Hiện đang TẮT khóa PIN (mọi người đều có thể duyệt & sửa xe).';
+  $('pinStatusHint').textContent = 'Chỉ quản trị viên (đã mở khóa PIN) mới được duyệt, hoàn tất, hủy chuyến và quản lý xe.';
 
   const st = state.storage || { mode: 'file', persistent: true, ephemeralWarning: false, error: null, label: 'Đang kiểm tra...' };
   const box = $('storageStatusBox');
@@ -1280,7 +1389,6 @@ async function clearAllBookingsAndLogs() {
 async function submitSettings(ev) {
   ev.preventDefault();
   const newPin = $('setNewPin').value.trim();
-  const removePin = $('setRemovePin').checked;
   try {
     await apiFetch('/api/settings', {
       method: 'PUT',
@@ -1288,12 +1396,9 @@ async function submitSettings(ev) {
         name: $('setCoName').value,
         sub: $('setCoSub').value,
         newPin: newPin || undefined,
-        removePin,
       },
     });
-    if (removePin) {
-      sessionStorage.removeItem(PIN_KEY);
-    } else if (newPin) {
+    if (newPin) {
       sessionStorage.setItem(PIN_KEY, newPin);
     }
     state = await apiFetch('/api/state');
@@ -1368,7 +1473,17 @@ async function copyShareUrl() {
 }
 
 function openPinModal() {
+  const isSetup = !state.settings.hasPin;
   $('pinInput').value = '';
+  $('pinConfirmInput').value = '';
+  $('pinModalTitle').textContent = isSetup ? 'Thiết lập Mã PIN Quản trị viên' : 'Đăng nhập Quản trị viên';
+  $('pinModalDesc').textContent = isSetup
+    ? 'Tạo Mã PIN Quản trị viên (4–16 ký tự) để bảo vệ quyền duyệt chuyến xe và quản lý đội xe. Chỉ ai có mã PIN mới duyệt được chuyến.'
+    : 'Chỉ Quản trị viên mới được duyệt, hoàn tất, hủy chuyến và thêm/sửa/xóa xe. Nhân viên vẫn xem lịch, đặt xe & xuất phiếu PDF bình thường.';
+  $('pinInputLabel').textContent = isSetup ? 'Tạo mã PIN Quản trị viên mới' : 'Mã PIN quản trị viên';
+  $('pinConfirmWrap').classList.toggle('hidden', !isSetup);
+  $('pinConfirmInput').required = isSetup;
+  $('btnPinSubmit').textContent = isSetup ? 'Lưu & đăng nhập Admin' : 'Mở khóa';
   $('btnLockAdmin').classList.toggle('hidden', !state.settings.hasPin || !state.isAdmin);
   openModal('pinModal');
   setTimeout(() => $('pinInput').focus(), 60);
@@ -1376,7 +1491,29 @@ function openPinModal() {
 
 async function submitAdminPin(ev) {
   ev.preventDefault();
-  const pin = $('pinInput').value;
+  const isSetup = !state.settings.hasPin;
+  const pin = $('pinInput').value.trim();
+  if (isSetup) {
+    const confirmPin = $('pinConfirmInput').value.trim();
+    if (pin !== confirmPin) {
+      return showToast('Mã PIN nhập lại không khớp.', 'error');
+    }
+    try {
+      await apiFetch('/api/admin/setup', {
+        method: 'POST',
+        body: { pin },
+      });
+      sessionStorage.setItem(PIN_KEY, pin);
+      state = await apiFetch('/api/state');
+      closeModal('pinModal');
+      renderAll();
+      showToast('Đã tạo Mã PIN và đăng nhập Quản trị viên', 'success');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+    return;
+  }
+
   try {
     await apiFetch('/api/admin/verify', {
       method: 'POST',
@@ -1386,7 +1523,7 @@ async function submitAdminPin(ev) {
     state = await apiFetch('/api/state');
     closeModal('pinModal');
     renderAll();
-    showToast('Đã mở khóa quyền quản trị', 'success');
+    showToast('Đã đăng nhập quyền Quản trị viên', 'success');
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -1396,7 +1533,278 @@ function lockAdmin() {
   sessionStorage.removeItem(PIN_KEY);
   fetchState();
   closeModal('pinModal');
-  showToast('Đã khóa quyền quản trị');
+  showToast('Đã chuyển về chế độ Nhân viên');
+}
+
+/* Official PTSC Dispatch Request Form (POS-B9.6-INV-PR01-FM04) */
+function splitDateParts(dateStr) {
+  if (!dateStr) return { d: '.....', m: '.....', y: '.....' };
+  const p = String(dateStr).split('-');
+  if (p.length !== 3) return { d: '.....', m: '.....', y: '.....' };
+  return { d: p[2], m: p[1], y: p[0] };
+}
+
+function splitTimeParts(timeStr) {
+  if (!timeStr) return { h: '....', m: '....' };
+  const p = String(timeStr).split(':');
+  return { h: p[0] || '....', m: p[1] || '....' };
+}
+
+function fmtSlashDate(dateStr) {
+  if (!dateStr) return '..../ ..../ ....';
+  const p = String(dateStr).split('-');
+  if (p.length !== 3) return '..../ ..../ ....';
+  return `${p[2]}/ ${p[1]}/ ${p[0]}`;
+}
+
+function openFormModal(bookingId) {
+  const b = state.bookings.find((x) => x.id === Number(bookingId));
+  if (!b) return;
+  $('fmBookingId').value = String(b.id);
+  $('fmFormNo').value = b.formNo || `ĐĐXM/${b.deptCode || 'DV'}/${String(b.date || state.today).slice(2, 4)}/01`;
+  $('fmRecipient').value = b.recipient || 'Đơn vị Quản lý Tài sản (ĐVQLTS)';
+  $('fmOrigin').value = b.origin || '';
+  $('fmPassengers').value = b.passengers || b.person || '';
+  $('fmReqLeader').value = b.reqLeader || '';
+  $('fmReqSignDate').value = b.reqSignDate || b.date || state.today;
+
+  const autoResult = b.dvqltsResult || ((b.status === 'approved' || b.status === 'completed') ? 'approved' : '');
+  $('fmDvqltsResult').value = autoResult;
+  $('fmDvqltsOther').value = b.dvqltsOther || '';
+  $('fmDvqltsLeader').value = b.dvqltsLeader || '';
+  $('fmDvqltsSignDate').value = b.dvqltsSignDate || '';
+  $('fmDirectorName').value = b.directorName || '';
+  $('fmDirectorSignDate').value = b.directorSignDate || '';
+  $('fmNeedDirector').checked = Boolean(b.needDirector);
+
+  // Disable admin-only confirmation inputs visually for non-admins (still printable!)
+  const adminLocked = !state.isAdmin;
+  ['fmDvqltsResult', 'fmDvqltsOther', 'fmDvqltsLeader', 'fmDvqltsSignDate', 'fmDirectorName', 'fmDirectorSignDate'].forEach((id) => {
+    const el = $(id);
+    if (el) el.disabled = adminLocked;
+  });
+
+  syncFormPreview();
+  openModal('formModal');
+}
+
+function syncFormPreview() {
+  const id = Number($('fmBookingId').value);
+  const b = state.bookings.find((x) => x.id === id);
+  if (!b) return;
+  const v = findVehicle(b.vid);
+
+  const formNo = $('fmFormNo').value.trim() || 'ĐĐXM/AA/BB/CC';
+  const recipient = $('fmRecipient').value.trim();
+  const origin = $('fmOrigin').value.trim();
+  const passengers = $('fmPassengers').value.trim();
+  const reqLeader = $('fmReqLeader').value.trim();
+  const reqSignDate = $('fmReqSignDate').value;
+  const dvqltsResult = $('fmDvqltsResult').value;
+  const dvqltsOther = $('fmDvqltsOther').value.trim();
+  const dvqltsLeader = $('fmDvqltsLeader').value.trim();
+  const dvqltsSignDate = $('fmDvqltsSignDate').value;
+  const needDirector = $('fmNeedDirector').checked;
+  const directorName = $('fmDirectorName').value.trim();
+  const directorSignDate = $('fmDirectorSignDate').value;
+
+  const st = splitTimeParts(b.start);
+  const et = splitTimeParts(b.end);
+  const sd = splitDateParts(b.date);
+  const ed = splitDateParts(b.endDate || b.date);
+
+  const vehText = v
+    ? [
+        v.subType || v.name,
+        v.name && v.subType && v.subType !== v.name ? `(${v.name})` : '',
+        v.capacity ? `— ${v.capacity}` : '',
+        `— Biển số/Mã: ${v.plate}`,
+      ].filter(Boolean).join(' ')
+    : 'Theo điều phối của ĐVQLTS';
+
+  const chkApproved = dvqltsResult === 'approved' ? '✓' : '';
+  const chkExternal = dvqltsResult === 'external' ? '✓' : '';
+
+  $('printableDispatchForm').innerHTML = `
+    <div class="ptsc-header">
+      <img class="ptsc-logo" src="/ptsc-logo.jpg" alt="PTSC Offshore Services">
+      <div class="ptsc-head-text">
+        <div class="ptsc-co-name">CÔNG TY CỔ PHẦN VẬN HÀNH VÀ XÂY LẮP PTSC</div>
+        <div class="ptsc-dept-line">
+          <span>ĐƠN VỊ:</span>
+          <span>${esc(b.dept || '')}</span>
+        </div>
+        <div class="ptsc-title">PHIẾU YÊU CẦU ĐIỀU ĐỘNG XE, MÁY</div>
+      </div>
+    </div>
+
+    <div class="ptsc-to-line">
+      Kính gửi: <span class="ptsc-dots" style="min-width:260px">${esc(recipient)}</span>
+    </div>
+
+    <div class="ptsc-box">
+      <div class="ptsc-row">
+        <span>Số (No):</span>
+        <span class="ptsc-dots ptsc-dots-bold" style="min-width:200px">${esc(formNo)}</span>
+      </div>
+
+      <div class="ptsc-row-2col">
+        <div>
+          <span style="white-space:nowrap">Đơn vị yêu cầu:</span>
+          <span class="ptsc-fill">${esc(b.dept || '')}</span>
+        </div>
+        <div>
+          <span style="white-space:nowrap">Người yêu cầu:</span>
+          <span class="ptsc-fill ptsc-fill-strong">${esc(b.person || '')}</span>
+        </div>
+      </div>
+
+      <div class="ptsc-row">
+        <span style="white-space:nowrap">Yêu cầu điều động xe, máy:</span>
+        <span class="ptsc-fill ptsc-fill-strong">${esc(vehText)}</span>
+      </div>
+
+      <div class="ptsc-time-line">
+        <div>
+          Thời gian sử dụng xe, máy <em>(dự kiến)</em> từ
+          <span class="ptsc-dots" style="min-width:34px;text-align:center">${esc(st.h)}</span>h<span class="ptsc-dots" style="min-width:34px;text-align:center">${esc(st.m)}</span>
+          ngày <span class="ptsc-dots" style="min-width:36px;text-align:center">${esc(sd.d)}</span>
+          tháng <span class="ptsc-dots" style="min-width:36px;text-align:center">${esc(sd.m)}</span>
+          năm <span class="ptsc-dots" style="min-width:48px;text-align:center">${esc(sd.y)}</span>
+        </div>
+        <div class="ptsc-time-indent">
+          đến
+          <span class="ptsc-dots" style="min-width:34px;text-align:center">${esc(et.h)}</span>h<span class="ptsc-dots" style="min-width:34px;text-align:center">${esc(et.m)}</span>
+          ngày <span class="ptsc-dots" style="min-width:36px;text-align:center">${esc(ed.d)}</span>
+          tháng <span class="ptsc-dots" style="min-width:36px;text-align:center">${esc(ed.m)}</span>
+          năm <span class="ptsc-dots" style="min-width:48px;text-align:center">${esc(ed.y)}</span>
+        </div>
+      </div>
+
+      <div class="ptsc-row">
+        <span style="white-space:nowrap">Nơi xuất phát:</span>
+        <span class="ptsc-fill">${esc(origin)}</span>
+      </div>
+
+      <div class="ptsc-row">
+        <span style="white-space:nowrap">Nơi đến:</span>
+        <span class="ptsc-fill">${esc(b.dest || '')}</span>
+      </div>
+
+      <div class="ptsc-purpose-block">
+        <div class="ptsc-purpose-line">
+          <span style="white-space:nowrap">Lý do đề nghị:</span>
+          <span class="ptsc-fill">${esc(b.purpose || '')}</span>
+        </div>
+        <div class="ptsc-purpose-text">${esc(b.note || '')}</div>
+      </div>
+
+      <div class="ptsc-row">
+        <span style="white-space:nowrap">Số người đi <em>(hoặc tên người đi)</em>:</span>
+        <span class="ptsc-fill">${esc(passengers)}</span>
+      </div>
+
+      <div class="ptsc-sig-row">
+        <span style="white-space:nowrap">Lãnh đạo Đơn vị yêu cầu:</span>
+        <span class="ptsc-sig-name">${esc(reqLeader)}</span>
+        <span>Ký:</span>
+        <span class="ptsc-sig-sign"></span>
+        <span class="ptsc-sig-date">Ngày: ${fmtSlashDate(reqSignDate)}</span>
+      </div>
+
+      <div style="margin-top:14px">
+        <div>Xác nhận của ĐVQLTS:</div>
+        <ul class="ptsc-check-list">
+          <li>
+            <span>• Đáp ứng yêu cầu</span>
+            <span class="ptsc-checkbox">${chkApproved}</span>
+          </li>
+          <li>
+            <span>• Không đáp ứng yêu cầu - Tự thuê ngoài</span>
+            <span class="ptsc-checkbox">${chkExternal}</span>
+          </li>
+          <li>
+            <span>• Khác:</span>
+            <span class="ptsc-dots" style="min-width:260px">${esc(dvqltsResult === 'other' ? dvqltsOther : dvqltsOther)}</span>
+          </li>
+        </ul>
+      </div>
+
+      <div class="ptsc-sig-row">
+        <span style="white-space:nowrap">Lãnh đạo ĐVQLTS:</span>
+        <span class="ptsc-sig-name">${esc(dvqltsLeader)}</span>
+        <span>Ký:</span>
+        <span class="ptsc-sig-sign"></span>
+        <span class="ptsc-sig-date">Ngày: ${fmtSlashDate(dvqltsSignDate)}</span>
+      </div>
+
+      <div class="ptsc-sig-row ${needDirector ? '' : 'ptsc-row-muted'}" style="margin-top:26px">
+        <span style="white-space:nowrap">(*) Giám đốc/ Người được ủy quyền (Phê duyệt):</span>
+        <span class="ptsc-sig-name">${esc(directorName)}</span>
+        <span class="ptsc-sig-date">Ngày: ${fmtSlashDate(directorSignDate)}</span>
+      </div>
+    </div>
+
+    <div class="ptsc-notes">
+      <div><strong>Ghi chú:</strong> Phiếu yêu cầu điều động xe máy do các Đơn vị có nhu cầu sử dụng thiết bị - xe, máy (phục vụ cho công việc sản xuất) thực hiện.</div>
+      <div><strong>(*):</strong></div>
+      <ul>
+        <li>Đánh số: AA: tên viết tắt của các đơn vị theo Quy định quản lý công tác văn thư POS-ADM-PR02, BB: 2 số cuối của năm, CC: số thứ tự phiếu yêu cầu của đơn vị yêu cầu trong năm.</li>
+        <li>Không Áp dụng “Giám đốc/ Người được ủy quyền phê duyệt” khi có yêu cầu sử dụng thiết bị phục vụ sản xuất nội bộ Công ty và trong nội tỉnh Bà Rịa - Vũng Tàu.</li>
+        <li>Chỉ áp dụng “Giám đốc/ Người được ủy quyền phê duyệt” khi có yêu cầu sử dụng thiết bị phục vụ sản xuất trong nội bộ Công ty và đi ra ngoài tỉnh Bà Rịa - Vũng Tàu hoặc phải đi thuê ngoài.</li>
+      </ul>
+    </div>
+
+    <div class="ptsc-footer">
+      <span>[Internal]</span>
+      <span>POS-B9.6-INV-PR01-FM04, 02/12/2026</span>
+      <span>Trang: 1/1</span>
+    </div>
+  `;
+}
+
+async function saveDispatchFormChanges() {
+  const id = Number($('fmBookingId').value);
+  if (!id) return;
+  const payload = {
+    formNo: $('fmFormNo').value.trim(),
+    recipient: $('fmRecipient').value.trim(),
+    origin: $('fmOrigin').value.trim(),
+    passengers: $('fmPassengers').value.trim(),
+    reqLeader: $('fmReqLeader').value.trim(),
+    reqSignDate: $('fmReqSignDate').value,
+    needDirector: $('fmNeedDirector').checked,
+  };
+  if (state.isAdmin) {
+    payload.dvqltsResult = $('fmDvqltsResult').value;
+    payload.dvqltsOther = $('fmDvqltsOther').value.trim();
+    payload.dvqltsLeader = $('fmDvqltsLeader').value.trim();
+    payload.dvqltsSignDate = $('fmDvqltsSignDate').value;
+    payload.directorName = $('fmDirectorName').value.trim();
+    payload.directorSignDate = $('fmDirectorSignDate').value;
+  }
+  try {
+    const res = await apiFetch(`/api/bookings/${id}/form`, {
+      method: 'PATCH',
+      body: payload,
+    });
+    state = res.state;
+    renderAll();
+    showToast('Đã lưu thông tin phiếu yêu cầu', 'success');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+function printDispatchForm() {
+  syncFormPreview();
+  const prevTitle = document.title;
+  const formNo = ($('fmFormNo').value || 'phieu-yeu-cau').replace(/[\\/:*?"<>|]/g, '-');
+  document.title = formNo;
+  window.print();
+  setTimeout(() => {
+    document.title = prevTitle;
+  }, 500);
 }
 
 // Close modals on ESC

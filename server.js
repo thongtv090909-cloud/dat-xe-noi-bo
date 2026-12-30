@@ -108,6 +108,8 @@ const MIME_TYPES = {
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
   '.ico': 'image/x-icon',
   '.webp': 'image/webp',
   '.woff2': 'font/woff2',
@@ -328,6 +330,20 @@ function normalizeDb(raw) {
       const endDate = b.endDate && isValidDateStr(b.endDate) && b.endDate >= startDate ? b.endDate : startDate;
       return {
         id: Number(b.id),
+        formNo: String(b.formNo || '').trim(),
+        deptCode: String(b.deptCode || '').trim(),
+        recipient: String(b.recipient || '').trim(),
+        origin: String(b.origin || '').trim(),
+        passengers: String(b.passengers || '').trim(),
+        reqLeader: String(b.reqLeader || '').trim(),
+        reqSignDate: String(b.reqSignDate || '').trim(),
+        dvqltsResult: ['approved', 'external', 'other', ''].includes(b.dvqltsResult) ? b.dvqltsResult : '',
+        dvqltsOther: String(b.dvqltsOther || '').trim(),
+        dvqltsLeader: String(b.dvqltsLeader || '').trim(),
+        dvqltsSignDate: String(b.dvqltsSignDate || '').trim(),
+        needDirector: Boolean(b.needDirector),
+        directorName: String(b.directorName || '').trim(),
+        directorSignDate: String(b.directorSignDate || '').trim(),
         person: String(b.person || '').trim(),
         dept: String(b.dept || '').trim(),
         phone: String(b.phone || '').trim(),
@@ -582,15 +598,51 @@ function hasOverlap(vid, startDate, startTime, endDate, endTime, excludeBookingI
   });
 }
 
+function stripAccents(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, (ch) => (ch === 'đ' ? 'd' : 'D'));
+}
+
+function deriveDeptCode(dept, rawCode) {
+  const cleaned = stripAccents(rawCode || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+  if (cleaned) return cleaned;
+  const plain = stripAccents(dept || '').toUpperCase().trim();
+  if (!plain) return 'DV';
+  const words = plain.split(/\s+/).filter(Boolean);
+  if (words.length === 1) return words[0].replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'DV';
+  // If first word is "PHONG" or "BAN" or "DON", skip it for cleaner acronym
+  const filtered = words.filter((w, idx) => !(idx === 0 && ['PHONG', 'BAN', 'BO'].includes(w)));
+  const useWords = filtered.length ? filtered : words;
+  if (useWords.length === 1) return useWords[0].replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'DV';
+  return useWords.map((w) => w[0]).join('').replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'DV';
+}
+
+function nextFormNo(deptCode, dateStr) {
+  const code = deriveDeptCode('', deptCode);
+  const yy = String(dateStr || todayVN()).slice(2, 4) || String(new Date().getFullYear()).slice(2, 4);
+  const prefix = `ĐĐXM/${code}/${yy}/`;
+  let maxSeq = 0;
+  for (const b of db.bookings) {
+    if (typeof b.formNo === 'string' && b.formNo.startsWith(prefix)) {
+      const n = Number(b.formNo.slice(prefix.length));
+      if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+    }
+  }
+  return `${prefix}${String(maxSeq + 1).padStart(2, '0')}`;
+}
+
 function publicState(req) {
   const pin = req.headers['x-admin-pin'] || '';
   const hasPin = Boolean(db.settings.adminPinHash);
-  const isAdmin = !hasPin || verifyPin(String(pin), db.settings.adminPinHash);
+  const isAdmin = hasPin && verifyPin(String(pin), db.settings.adminPinHash);
   return {
     settings: {
       name: db.settings.name,
       sub: db.settings.sub,
       hasPin,
+      adminConfigured: hasPin,
     },
     isAdmin,
     today: todayVN(),
@@ -636,11 +688,24 @@ function readJsonBody(req) {
   });
 }
 
-function requireAdmin(req, res) {
-  if (!db.settings.adminPinHash) return true;
+function isRequestAdmin(req) {
+  if (!db.settings.adminPinHash) return false;
   const pin = String(req.headers['x-admin-pin'] || '');
-  if (verifyPin(pin, db.settings.adminPinHash)) return true;
-  sendJson(res, 403, { error: 'Cần mở khóa quyền quản trị (PIN) để thực hiện thao tác này.' });
+  return verifyPin(pin, db.settings.adminPinHash);
+}
+
+function requireAdmin(req, res, actionLabel = 'thực hiện thao tác này') {
+  if (!db.settings.adminPinHash) {
+    sendJson(res, 403, {
+      error: `Chỉ quản trị viên mới được ${actionLabel}. Vui lòng tạo Mã PIN Quản trị viên lần đầu (bấm nút "Quản trị" ở góc trên).`,
+      needAdminSetup: true,
+    });
+    return false;
+  }
+  if (isRequestAdmin(req)) return true;
+  sendJson(res, 403, {
+    error: `Chỉ quản trị viên mới được ${actionLabel}. Vui lòng nhập đúng Mã PIN Quản trị viên.`,
+  });
   return false;
 }
 
@@ -772,19 +837,42 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, publicState(req));
   }
 
+  // First-time Admin PIN setup (only allowed if no PIN is configured yet)
+  if (method === 'POST' && pathname === '/api/admin/setup') {
+    if (db.settings.adminPinHash) {
+      return sendJson(res, 409, { error: 'Mã PIN Quản trị viên đã được thiết lập trước đó.' });
+    }
+    const body = await readJsonBody(req);
+    const pin = String(body.pin || '').trim();
+    if (pin.length < 4 || pin.length > 16) {
+      return sendJson(res, 400, { error: 'Mã PIN Quản trị viên phải từ 4 đến 16 ký tự.' });
+    }
+    db.settings.adminPinHash = hashPin(pin);
+    await saveDb();
+    broadcastUpdate('settings');
+    return sendJson(res, 200, { ok: true, hasPin: true });
+  }
+
   // Verify admin PIN
   if (method === 'POST' && pathname === '/api/admin/verify') {
     const body = await readJsonBody(req);
     const hasPin = Boolean(db.settings.adminPinHash);
-    if (!hasPin) return sendJson(res, 200, { ok: true, hasPin: false });
+    if (!hasPin) {
+      return sendJson(res, 403, {
+        ok: false,
+        hasPin: false,
+        needAdminSetup: true,
+        error: 'Chưa thiết lập Mã PIN Quản trị viên. Hãy tạo mã PIN lần đầu.',
+      });
+    }
     const ok = verifyPin(String(body.pin || ''), db.settings.adminPinHash);
-    if (!ok) return sendJson(res, 403, { ok: false, error: 'Mã PIN không đúng.' });
+    if (!ok) return sendJson(res, 403, { ok: false, error: 'Mã PIN quản trị viên không đúng.' });
     return sendJson(res, 200, { ok: true, hasPin: true });
   }
 
   // Settings
   if (method === 'PUT' && pathname === '/api/settings') {
-    if (!requireAdmin(req, res)) return;
+    if (!requireAdmin(req, res, 'thay đổi cài đặt')) return;
     const body = await readJsonBody(req);
     if (body.name !== undefined) {
       const name = String(body.name).trim();
@@ -794,9 +882,7 @@ async function handleApi(req, res, url) {
     if (body.sub !== undefined) {
       db.settings.sub = String(body.sub).trim().slice(0, 140);
     }
-    if (body.removePin) {
-      db.settings.adminPinHash = null;
-    } else if (body.newPin !== undefined && body.newPin !== '') {
+    if (body.newPin !== undefined && body.newPin !== '') {
       const pin = String(body.newPin).trim();
       if (pin.length < 4 || pin.length > 16) {
         return sendJson(res, 400, { error: 'Mã PIN phải từ 4 đến 16 ký tự.' });
@@ -1005,8 +1091,30 @@ async function handleApi(req, res, url) {
     }
 
     const now = new Date().toISOString();
+    const deptCode = deriveDeptCode(dept, body.deptCode);
+    const formNo = nextFormNo(deptCode, date);
+    const recipient = String(body.recipient || '').trim().slice(0, 120) || 'Đơn vị Quản lý Tài sản (ĐVQLTS)';
+    const origin = String(body.origin || '').trim().slice(0, 160);
+    const passengers = String(body.passengers || '').trim().slice(0, 160);
+    const reqLeader = String(body.reqLeader || '').trim().slice(0, 80);
+    const needDirector = Boolean(body.needDirector);
+
     const booking = {
       id: newId(),
+      formNo,
+      deptCode,
+      recipient,
+      origin,
+      passengers,
+      reqLeader,
+      reqSignDate: date,
+      dvqltsResult: '',
+      dvqltsOther: '',
+      dvqltsLeader: '',
+      dvqltsSignDate: '',
+      needDirector,
+      directorName: '',
+      directorSignDate: '',
       person,
       dept,
       phone,
@@ -1028,10 +1136,55 @@ async function handleApi(req, res, url) {
     return sendJson(res, 201, { booking, vehicle, state: publicState(req) });
   }
 
-  // Update booking status
+  // Save editable dispatch form metadata (POS-B9.6-INV-PR01-FM04)
+  const formMatch = pathname.match(/^\/api\/bookings\/(\d+)\/form$/);
+  if (formMatch && method === 'PATCH') {
+    const id = Number(formMatch[1]);
+    const b = db.bookings.find((x) => x.id === id);
+    if (!b) return sendJson(res, 404, { error: 'Không tìm thấy lịch đặt.' });
+    const body = await readJsonBody(req);
+
+    // Fields representing official ĐVQLTS / Director confirmation require Admin PIN
+    const adminFieldsTouched =
+      (body.dvqltsResult !== undefined && body.dvqltsResult !== b.dvqltsResult) ||
+      (body.dvqltsOther !== undefined && String(body.dvqltsOther).trim() !== b.dvqltsOther) ||
+      (body.dvqltsLeader !== undefined && String(body.dvqltsLeader).trim() !== b.dvqltsLeader) ||
+      (body.dvqltsSignDate !== undefined && String(body.dvqltsSignDate).trim() !== b.dvqltsSignDate) ||
+      (body.directorName !== undefined && String(body.directorName).trim() !== b.directorName) ||
+      (body.directorSignDate !== undefined && String(body.directorSignDate).trim() !== b.directorSignDate);
+
+    if (adminFieldsTouched && !requireAdmin(req, res, 'cập nhật phần xác nhận/phê duyệt trên phiếu')) return;
+
+    if (body.formNo !== undefined) b.formNo = String(body.formNo).trim().slice(0, 60);
+    if (body.deptCode !== undefined) b.deptCode = deriveDeptCode(b.dept, body.deptCode);
+    if (body.recipient !== undefined) b.recipient = String(body.recipient).trim().slice(0, 120);
+    if (body.origin !== undefined) b.origin = String(body.origin).trim().slice(0, 160);
+    if (body.passengers !== undefined) b.passengers = String(body.passengers).trim().slice(0, 160);
+    if (body.reqLeader !== undefined) b.reqLeader = String(body.reqLeader).trim().slice(0, 80);
+    if (body.reqSignDate !== undefined) b.reqSignDate = String(body.reqSignDate).trim().slice(0, 20);
+    if (body.needDirector !== undefined) b.needDirector = Boolean(body.needDirector);
+
+    if (adminFieldsTouched) {
+      if (body.dvqltsResult !== undefined && ['approved', 'external', 'other', ''].includes(body.dvqltsResult)) {
+        b.dvqltsResult = body.dvqltsResult;
+      }
+      if (body.dvqltsOther !== undefined) b.dvqltsOther = String(body.dvqltsOther).trim().slice(0, 160);
+      if (body.dvqltsLeader !== undefined) b.dvqltsLeader = String(body.dvqltsLeader).trim().slice(0, 80);
+      if (body.dvqltsSignDate !== undefined) b.dvqltsSignDate = String(body.dvqltsSignDate).trim().slice(0, 20);
+      if (body.directorName !== undefined) b.directorName = String(body.directorName).trim().slice(0, 80);
+      if (body.directorSignDate !== undefined) b.directorSignDate = String(body.directorSignDate).trim().slice(0, 20);
+    }
+
+    b.updatedAt = new Date().toISOString();
+    await saveDb();
+    broadcastUpdate('bookings');
+    return sendJson(res, 200, { booking: b, state: publicState(req) });
+  }
+
+  // Update booking status (Admin ONLY)
   const statusMatch = pathname.match(/^\/api\/bookings\/(\d+)\/status$/);
   if (statusMatch && method === 'PATCH') {
-    if (!requireAdmin(req, res)) return;
+    if (!requireAdmin(req, res, 'duyệt / cập nhật trạng thái chuyến xe')) return;
     const id = Number(statusMatch[1]);
     const b = db.bookings.find((x) => x.id === id);
     if (!b) return sendJson(res, 404, { error: 'Không tìm thấy lịch đặt.' });
